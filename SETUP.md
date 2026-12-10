@@ -4,7 +4,8 @@ This is a responsive browser-based website for Class 9 and Class 10 Science exam
 
 ## 1. Create the database
 1. Create a project at https://supabase.com.
-2. Open the Supabase SQL Editor and run the complete `supabase-schema.sql` file.
+2. Open the Supabase SQL Editor and run the existing database schema you used to create `profiles`, `exams`, `questions`, `attempts`, `answers`, and `answer_keys`.
+3. Then run `supabase/teacher-exam-system.sql` from this repository. It adds a compatible exam workflow (`tests`, `test_questions`, `test_attempts`) without replacing your original tables.
 3. In Authentication settings, configure email sign-in and add your deployed website URL to the allowed redirect URLs.
 4. Create the first account using the website's sign-up flow. Then run the ADMIN ONLY SQL statement at the bottom of `supabase-schema.sql` with that teacher's email to assign the teacher role.
 5. Copy the Project URL and anon/public key from Supabase Project Settings → API.
