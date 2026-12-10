@@ -4,7 +4,7 @@ import {createClient} from '@supabase/supabase-js';
 import {Atom,BookOpen,ClipboardList,LogOut,Plus,Upload,Users,Trophy,Clock,ChartNoAxesColumnIncreasing,ShieldCheck,ArrowRight,RefreshCw,FileText,CheckCircle2,Menu} from 'lucide-react';
 import './style.css';
 
-const url=import.meta.env.VITE_SUPABASE_URL, key=import.meta.env.VITE_SUPABASE_ANON_KEY;
+const url=import.meta.env.VITE_SUPABASE_URL, key=import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY;
 const db=url&&key?createClient(url,key):null;
 const chapters={'Class 9':['Matter in Our Surroundings','Is Matter Around Us Pure?','Atoms and Molecules','Structure of the Atom','The Fundamental Unit of Life','Tissues','Motion','Force and Laws of Motion','Gravitation','Work and Energy','Sound','Improvement in Food Resources'],'Class 10':['Chemical Reactions and Equations','Acids, Bases and Salts','Metals and Non-metals','Carbon and Its Compounds','Life Processes','Control and Coordination','How do Organisms Reproduce?','Heredity','Light – Reflection and Refraction','The Human Eye and the Colourful World','Electricity','Magnetic Effects of Electric Current','Our Environment']};
 function App(){
