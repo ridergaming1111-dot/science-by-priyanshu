@@ -53,6 +53,19 @@ alter table public.tests enable row level security;
 alter table public.test_questions enable row level security;
 alter table public.test_attempts enable row level security;
 
+-- Teachers may see the names of students who have attempted one of their own tests.
+drop policy if exists "Teachers view students who attempted own tests" on public.profiles;
+create policy "Teachers view students who attempted own tests"
+on public.profiles for select to authenticated
+using (
+  id = auth.uid()
+  or exists (
+    select 1 from public.test_attempts a
+    join public.tests t on t.id = a.test_id
+    where a.student_id = profiles.id and t.teacher_id = auth.uid()
+  )
+);
+
 drop policy if exists "Students view published class tests; teachers view own" on public.tests;
 create policy "Students view published class tests; teachers view own"
 on public.tests for select to authenticated
