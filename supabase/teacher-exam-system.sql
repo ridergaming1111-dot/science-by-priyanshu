@@ -46,6 +46,8 @@ create index if not exists tests_class_status_idx on public.tests(class_name,sta
 create index if not exists test_questions_test_order_idx on public.test_questions(test_id,question_order);
 create index if not exists test_attempts_student_idx on public.test_attempts(student_id,submitted_at desc);
 create index if not exists test_attempts_test_idx on public.test_attempts(test_id);
+-- One submission per student per examination. Remove this index only if retakes are intentionally enabled.
+create unique index if not exists test_attempts_one_submission_idx on public.test_attempts(test_id,student_id);
 
 alter table public.tests enable row level security;
 alter table public.test_questions enable row level security;
@@ -162,6 +164,10 @@ begin
   select t.positive_marks, t.negative_marks
     into v_positive, v_negative
   from public.tests t where t.id = p_test_id;
+
+  if exists (select 1 from public.test_attempts a where a.test_id = p_test_id and a.student_id = v_uid) then
+    raise exception 'You have already submitted this examination.';
+  end if;
 
   select count(*) * v_positive,
          coalesce(sum(
