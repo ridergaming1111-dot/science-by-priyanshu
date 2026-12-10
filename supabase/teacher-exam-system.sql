@@ -3,6 +3,9 @@
 -- It keeps the existing exams/questions/attempts schema intact and adds a compatible
 -- teacher exam workflow used by the current React application.
 
+alter table public.profiles add column if not exists class_name text not null default 'Class 9'
+  check (class_name in ('Class 9','Class 10'));
+
 create table if not exists public.tests (
   id uuid primary key default gen_random_uuid(),
   title text not null,
