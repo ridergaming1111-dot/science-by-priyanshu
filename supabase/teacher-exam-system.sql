@@ -81,15 +81,15 @@ on public.tests for delete to authenticated
 using (teacher_id = auth.uid() and exists (select 1 from public.profiles p where p.id = auth.uid() and p.role = 'teacher'));
 
 drop policy if exists "Students view published test questions; teachers manage own" on public.test_questions;
-create policy "Students view published test questions; teachers manage own"
+drop policy if exists "Teachers view answer keys for own tests" on public.test_questions;
+-- Students receive question text/options only through get_test_questions().
+-- Direct table reads are teacher-only so correct_index is never exposed to students.
+create policy "Teachers view answer keys for own tests"
 on public.test_questions for select to authenticated
 using (
   exists (
     select 1 from public.tests t
-    where t.id = test_id and (
-      (t.status = 'published' and t.class_name = (select p.class_name from public.profiles p where p.id = auth.uid()))
-      or t.teacher_id = auth.uid()
-    )
+    where t.id = test_id and t.teacher_id = auth.uid()
   )
 );
 
