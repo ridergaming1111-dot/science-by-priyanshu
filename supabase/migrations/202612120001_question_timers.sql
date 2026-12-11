@@ -24,7 +24,7 @@ as $function$
     and p.role = 'student'
     and p.class_name = t.class_name
   order by q.question_order, q.created_at;
-$;
+$function$;
 revoke all on function public.get_test_questions(uuid) from public;
 grant execute on function public.get_test_questions(uuid) to authenticated;
 create table if not exists public.test_question_runs (
