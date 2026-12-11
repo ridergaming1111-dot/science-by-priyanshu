@@ -131,6 +131,9 @@ begin
 
   if v_answered is null then
     v_timeout := clock_timestamp() >= v_started + make_interval(secs => v_limit);
+    if p_selected_index is null and not v_timeout then
+      raise exception 'Question time has not expired yet.';
+    end if;
     v_selected := case when v_timeout then null else p_selected_index end;
     if v_selected is not null and v_selected not between 0 and 3 then
       raise exception 'Invalid answer option.';
@@ -176,6 +179,20 @@ begin
   from public.tests t where t.id=p_test_id;
   if not exists(select 1 from public.test_question_runs r where r.test_id=p_test_id and r.student_id=v_uid) then
     raise exception 'Start the examination before submitting.';
+  end if;
+  -- A student may submit early only after every question has been answered or timed out.
+  if exists (
+    select 1 from public.test_questions q
+    left join public.test_question_runs r
+      on r.question_id=q.id and r.test_id=q.test_id and r.student_id=v_uid
+    where q.test_id=p_test_id and r.answered_at is null
+  ) and clock_timestamp() < (
+    select min(r.started_at) + make_interval(mins => t.duration_minutes)
+    from public.test_question_runs r
+    join public.tests t on t.id=r.test_id
+    where r.test_id=p_test_id and r.student_id=v_uid
+  ) then
+    raise exception 'Complete every question before submitting the examination.';
   end if;
 
   select count(*)*v_positive,
