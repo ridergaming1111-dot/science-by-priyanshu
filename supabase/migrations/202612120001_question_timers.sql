@@ -7,6 +7,26 @@ alter table public.test_questions
   add constraint test_questions_time_limit_seconds_check
   check (time_limit_seconds between 5 and 600);
 
+-- Return student-safe question data with the configured per-question time limit.
+drop function if exists public.get_test_questions(uuid);
+create function public.get_test_questions(p_test_id uuid)
+returns table(id uuid, prompt text, options jsonb, marks integer, time_limit_seconds integer)
+language sql
+security definer
+set search_path = public
+as $
+  select q.id, q.prompt, q.options, 1, q.time_limit_seconds
+  from public.test_questions q
+  join public.tests t on t.id = q.test_id
+  join public.profiles p on p.id = auth.uid()
+  where q.test_id = p_test_id
+    and t.status = 'published'
+    and p.role = 'student'
+    and p.class_name = t.class_name
+  order by q.question_order, q.created_at;
+$;
+revoke all on function public.get_test_questions(uuid) from public;
+grant execute on function public.get_test_questions(uuid) to authenticated;
 create table if not exists public.test_question_runs (
   id uuid primary key default gen_random_uuid(),
   test_id uuid not null references public.tests(id) on delete cascade,
