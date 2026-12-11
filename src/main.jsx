@@ -29,11 +29,13 @@ async function readPdfText(file){
 function parseAnswerKey(text){
  const result={};
  const normalized=text.replace(/[–—]/g,'-');
- const patterns=[
-  /(?:Q(?:uestion)?\s*)?(\d{1,3})\s*[\.\):\-]\s*[\(\[]?([A-D])[\)\]]?/gi,
-  /(?:Q(?:uestion)?\s*)?(\d{1,3})\s+[\(\[]?([A-D])[\)\]]?(?=\s|$|[,;])/gi
- ];
- for(const re of patterns){let m;while((m=re.exec(normalized))!==null)result[Number(m[1])]=m[2].toUpperCase().charCodeAt(0)-65}
+ // Supports compact answer tables such as: 1 B 6 C, as well as 1-B / 1. B.
+ const pair=/(\d{1,3})\s*[.) :\u005c-]?\s*[\(\[]?([A-D])[\)\]]?(?=\s|$|[,;])/gi;
+ let match;
+ while((match=pair.exec(normalized))!==null){
+  const number=Number(match[1]);
+  if(number>0)result[number]=match[2].toUpperCase().charCodeAt(0)-65;
+ }
  return result;
 }
 function parseMcqDocument(text){
@@ -41,33 +43,42 @@ function parseMcqDocument(text){
  const answerHeading=lines.findIndex(x=>/(answer\s*key|answers?\s*key|correct\s*answers?|उत्तर\s*माला|उत्तरमाला)/i.test(x));
  const questionLines=answerHeading>=0?lines.slice(0,answerHeading):lines;
  const answerText=answerHeading>=0?lines.slice(answerHeading).join('\n'):'';
- const starts=/^(?:Q(?:uestion)?\s*)?(\d{1,3})\s*[\.\):\-]\s*(.*)$/i;
- const opt=/^([A-D])\s*[\)\].:\-]\s*(.*)$/i;
+ const starts=/^(?:Q(?:uestion)?\s*)?(\d{1,3})\s*[.) :\u005c-]\s*(.*)$/i;
  const blocks=[];let current=null;
  for(const line of questionLines){
   const qm=line.match(starts);
   if(qm){
    if(current)blocks.push(current);
-   current={number:Number(qm[1]),prompt:qm[2]||'',options:['','','',''],optionIndex:-1};
-   continue;
-  }
-  if(!current)continue;
-  const om=line.match(opt);
-  if(om){
-   current.optionIndex=om[1].toUpperCase().charCodeAt(0)-65;
-   current.options[current.optionIndex]=om[2]||'';
-  }else if(current.optionIndex>=0){
-   current.options[current.optionIndex]+=(current.options[current.optionIndex]?' ':'')+line;
-  }else{
-   current.prompt+=(current.prompt?' ':'')+line;
+   current={number:Number(qm[1]),text:qm[2]||''};
+  }else if(current){
+   current.text+=(current.text?' ':'')+line;
   }
  }
  if(current)blocks.push(current);
  const answerMap=parseAnswerKey(answerText);
- const parsed=blocks.filter(b=>b.prompt.trim()&&b.options.every(x=>x.trim())).map(b=>({
-  prompt:b.prompt.trim(),options:b.options.map(x=>x.trim()),correct_index:answerMap[b.number]??0,
-  source_number:b.number,answer_found:Object.prototype.hasOwnProperty.call(answerMap,b.number)
- }));
+ const parsed=[];
+ for(const block of blocks){
+  // Options may be on four separate lines or all on one PDF text line.
+  const optionPattern=/\(([A-D])\)\s*|(?:^|\s)([A-D])[.) :\u005c-]\s*/g;
+  const matches=[];let m;
+  while((m=optionPattern.exec(block.text))!==null){
+   const letter=(m[1]||m[2]).toUpperCase();
+   matches.push({index:letter.charCodeAt(0)-65,start:m.index,end:optionPattern.lastIndex});
+  }
+  if(matches.length<4)continue;
+  const first=matches[0];
+  const prompt=block.text.slice(0,first.start).trim();
+  const options=['','','',''];
+  for(let i=0;i<matches.length;i++){
+   const item=matches[i];
+   const next=matches[i+1];
+   const value=block.text.slice(item.end,next?next.start:block.text.length).trim();
+   if(item.index<4)options[item.index]=value;
+  }
+  if(!prompt||options.some(x=>!x))continue;
+  const answerFound=Object.prototype.hasOwnProperty.call(answerMap,block.number);
+  parsed.push({prompt,options,correct_index:answerFound?answerMap[block.number]:0,source_number:block.number,answer_found:answerFound});
+ }
  return {questions:parsed,answerMap,answerSectionFound:answerHeading>=0};
 }
 
