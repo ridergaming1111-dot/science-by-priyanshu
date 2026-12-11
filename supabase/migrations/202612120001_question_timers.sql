@@ -14,7 +14,7 @@ returns table(id uuid, prompt text, options jsonb, marks integer, time_limit_sec
 language sql
 security definer
 set search_path = public
-as $
+as $function$
   select q.id, q.prompt, q.options, 1, q.time_limit_seconds
   from public.test_questions q
   join public.tests t on t.id = q.test_id
