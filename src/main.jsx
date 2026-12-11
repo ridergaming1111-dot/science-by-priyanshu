@@ -10,7 +10,7 @@ const chapters={'Class 9':['Matter in Our Surroundings','Is Matter Around Us Pur
 
 async function readPdfText(file){
  const pdfjs=await import('pdfjs-dist');
- pdfjs.GlobalWorkerOptions.workerSrc=\`https://cdnjs.cloudflare.com/ajax/libs/pdf.js/\${pdfjs.version}/pdf.worker.min.mjs\`;
+ pdfjs.GlobalWorkerOptions.workerSrc=`https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjs.version}/pdf.worker.min.mjs`;
  const pdf=await pdfjs.getDocument({data:await file.arrayBuffer()}).promise;
  let pages=[];
  for(let i=1;i<=pdf.numPages;i++){
