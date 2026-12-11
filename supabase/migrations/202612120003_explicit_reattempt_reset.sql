@@ -1,3 +1,6 @@
+-- Enable repeated submissions while preserving every previous result.
+drop index if exists public.test_attempts_one_submission_idx;
+
 -- Explicitly reset per-question timer rows only when a student starts a reattempt.
 -- Keeps all earlier submitted scores/results in test_attempts.
 create or replace function public.start_test_question(
