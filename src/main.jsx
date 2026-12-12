@@ -29,47 +29,54 @@ async function readPdfText(file){
 }
 function parseAnswerKey(text){
  const result={};
- const normalized=text.replace(/[–—]/g,'-');
- // Supports compact answer tables such as: 1 B 6 C, as well as 1-B / 1. B.
- const pair=/(\d{1,3})\s*[.) :\u005c-]?\s*[\(\[]?([A-D])[\)\]]?(?=\s|$|[,;])/gi;
- let match;
- while((match=pair.exec(normalized))!==null){
-  const number=Number(match[1]);
-  if(number>0)result[number]=match[2].toUpperCase().charCodeAt(0)-65;
- }
+ const normalized=String(text||'').normalize('NFKC').replace(/[–—−]/g,'-');
+ const hindi={ 'क':0,'ख':1,'ग':2,'घ':3,'अ':0,'ब':1,'स':2,'द':3 };
+ const patterns=[
+  /(?:प्रश्न\s*)?(\d{1,3})\s*[.)\-:：]?\s*[\(\[]?([A-D])\s*[\)\]]?/gi,
+  /(?:प्रश्न\s*)?(\d{1,3})\s*[.)\-:：]?\s*[\(\[]?([कखगघ])\s*[\)\]]?/g
+ ];
+ for(const pattern of patterns){let match;while((match=pattern.exec(normalized))!==null){const n=Number(match[1]);if(n>0)result[n]=hindi[match[2]]??match[2].toUpperCase().charCodeAt(0)-65;}}
  return result;
 }
-function parseMcqDocument(text){
- const lines=String(text||'').replace(/\r/g,'\n').split(/\n+/).map(x=>x.replace(/[\t\u00a0]+/g,' ').trim()).filter(Boolean);
- const answerHeading=lines.findIndex(x=>/(answer\s*key|answers?\s*key|correct\s*answers?|उत्तर\s*माला|उत्तरमाला)/i.test(x));
+function parseMcqDocument(rawText){
+ const text=String(rawText||'').normalize('NFKC').replace(/\r/g,'\n').replace(/[\u00a0\u2007\u202f]/g,' ');
+ const lines=text.split(/\n+/).map(x=>x.replace(/[\t ]+/g,' ').trim()).filter(Boolean);
+ const answerHeading=lines.findIndex(x=>/(answer\s*key|answers?\s*key|correct\s*answers?|उत्तर\s*माला|उत्तरमाला|उत्तर\s*कुंजी|सही\s*उत्तर)/i.test(x));
  const questionLines=answerHeading>=0?lines.slice(0,answerHeading):lines;
  const answerText=answerHeading>=0?lines.slice(answerHeading).join('\n'):'';
- const starts=/^(?:Q(?:uestion)?\s*)?(\d{1,3})\s*[.)\-–—:]\s*(.*)$/i;
+ const starts=/^(?:(?:Q(?:uestion)?|प्रश्न)\s*)?(\d{1,3})\s*[.)\-–—:：]\s*(.*)$/i;
  const blocks=[];let current=null;
  for(const line of questionLines){
   const qm=line.match(starts);
   if(qm){if(current)blocks.push(current);current={number:Number(qm[1]),text:qm[2]||''};}
-  else if(current)current.text+=(current.text?'\n':'')+line;
+  else if(current)current.text+=(current.text?' ':'')+line;
  }
  if(current)blocks.push(current);
  const answerMap=parseAnswerKey(answerText),parsed=[];
+ const labelMap={'A':0,'B':1,'C':2,'D':3,'क':0,'ख':1,'ग':2,'घ':3,'1':0,'2':1,'3':2,'4':3};
+ const marker=/(?:^|\s)(?:\(([A-Dकखगघ1-4])\)|\[([A-Dकखगघ1-4])\]|([A-Dकखगघ])\s*[).:：]|([1-4])\s*[).:：])\s*/g;
  for(const block of blocks){
-  const optionPattern=/(?:^|[\s])(?:\(([A-D])\)|([A-D])\s*[).:،,؛;\-–—])\s*/g;
   const matches=[];let m;
-  while((m=optionPattern.exec(block.text))!==null){
-   const letter=(m[1]||m[2]).toUpperCase();
-   matches.push({index:letter.charCodeAt(0)-65,start:m.index+m[0].search(/[A-D(]/),end:optionPattern.lastIndex});
+  while((m=marker.exec(block.text))!==null){
+   const label=(m[1]||m[2]||m[3]||m[4]||'').toUpperCase();
+   matches.push({index:labelMap[label],start:m.index+m[0].search(/[A-Dकखगघ1-4\[]/),end:marker.lastIndex});
   }
   let sequenceStart=-1;
-  for(let i=0;i<=matches.length-4;i++)if(matches[i].index===0&&matches[i+1].index===1&&matches[i+2].index===2&&matches[i+3].index===3){sequenceStart=i;break;}
+  for(let i=0;i<=matches.length-4;i++){
+   const seq=matches.slice(i,i+4).map(x=>x.index);
+   if(seq.join(',')==='0,1,2,3'){sequenceStart=i;break;}
+  }
   if(sequenceStart<0)continue;
-  const optionMatches=matches.slice(sequenceStart,sequenceStart+4);
-  const prompt=block.text.slice(0,optionMatches[0].start).replace(/\s+/g,' ').trim();
+  const opts=matches.slice(sequenceStart,sequenceStart+4);
+  const prompt=block.text.slice(0,opts[0].start).replace(/\s+/g,' ').trim();
   const options=['','','',''];
-  for(let i=0;i<4;i++){const item=optionMatches[i],next=optionMatches[i+1];options[item.index]=block.text.slice(item.end,next?next.start:block.text.length).replace(/\s+/g,' ').trim();}
-  if(!prompt||options.some(x=>!x))continue;
-  const answerFound=Object.prototype.hasOwnProperty.call(answerMap,block.number);
-  parsed.push({prompt,options,correct_index:answerFound?answerMap[block.number]:0,source_number:block.number,answer_found:answerFound});
+  for(let i=0;i<4;i++){
+   const item=opts[i],next=opts[i+1];
+   options[item.index]=block.text.slice(item.end,next?next.start:block.text.length).replace(/\s+/g,' ').replace(/[;；]+$/,'').trim();
+  }
+  if(!prompt||options.some(x=>!x)||new Set(options.map(x=>x.toLocaleLowerCase())).size!==4)continue;
+  const found=Object.prototype.hasOwnProperty.call(answerMap,block.number);
+  parsed.push({prompt,options,correct_index:found?answerMap[block.number]:0,source_number:block.number,answer_found:found});
  }
  return {questions:parsed,answerMap,answerSectionFound:answerHeading>=0};
 }
@@ -184,7 +191,7 @@ async function loadData({quiet=false}={}){if(!db||!session)return;const [t,a,l]=
  }
  async function publishTest(){if(questions.some(x=>!x.answer_found))return notify('Please verify/select the correct option for every question before publishing.');if(!draft.title||!draft.chapter||!questions.length)return notify('Add a title, chapter and at least one question.');if(!draft.class_id)return notify('Please select the classroom for this test.');setBusy(true);let {data,error}=await db.from('tests').insert({...draft,class_id:draft.class_id||null,access_code:draft.access_code.trim()||null,teacher_id:session.user.id,status:'published'}).select().single();if(error){setBusy(false);return notify(error.message)}let rows=questions.map((x,i)=>({test_id:data.id,prompt:x.prompt,options:x.options,correct_index:x.correct_index,time_limit_seconds:Math.min(600,Math.max(5,Number(x.time_limit_seconds)||20)),question_order:i+1}));let ins=await db.from('test_questions').insert(rows);setBusy(false);if(ins.error)return notify(ins.error.message);setQuestions([]);setDraft({...draft,title:'',chapter:'',class_id:'',access_code:''});notify('Test published. Share its test code with students.');loadData();setView('dashboard')}
  async function addQuestion(){if(!q.prompt.trim()||q.options.some(x=>!x.trim()))return notify('Complete the question and all four options.');setQuestions([...questions,{...q,options:[...q.options]}]);setQ({prompt:'',options:['','','',''],correct_index:0,time_limit_seconds:20})}
- async function uploadPdf(file){setPdfFile(file);if(!file){setAiSourceText('');return}setBusy(true);try{const {text,pages}=await readPdfText(file);if(!text.trim())throw new Error('This PDF has no selectable text. Please use a text-based PDF or paste its text below.');setAiSourceText(text);notify(`PDF read successfully (${pages} pages). AI is now preparing questions…`);await createAiMcqs({sourceText:text,mode:'auto',sourceType:'pdf',autoStart:true})}catch(err){notify('Could not process this PDF: '+(err.message||'Please try another PDF.'))}finally{setBusy(false)}}
+ async function uploadPdf(file){setPdfFile(file);if(!file){setAiSourceText('');return}setBusy(true);try{const {text,pages}=await readPdfText(file);if(!text.trim())throw new Error('इस PDF में selectable text नहीं मिला। यह scanned/image PDF हो सकती है; इसके लिए OCR चाहिए।');setAiSourceText(text);const result=parseMcqDocument(text);if(!result.questions.length){notify(`PDF के ${pages} पेज पढ़े गए, लेकिन MCQ format पहचान में नहीं आया। PDF का text नीचे उपलब्ध है; कृपया original PDF साझा करें ताकि उसका format parser में जोड़ा जा सके।`);return}setQuestions(prev=>[...prev,...result.questions.map((item,index)=>({...item,time_limit_seconds:20,ai_generated:false}))]);setAnswerKeyMap(prev=>({...prev,...result.answerMap}));notify(`${result.questions.length} MCQ मिले। ${result.questions.filter(q=>q.answer_found).length} उत्तर answer key से match हुए। बाकी उत्तर Preview में verify करें।`)}catch(err){notify('PDF पढ़ने में समस्या: '+(err.message||'कृपया दूसरी PDF आज़माएँ।'))}finally{setBusy(false)}}
  async function createAiMcqs(options={}){const sourceText=options.sourceText??aiSourceText;const mode=options.mode??aiMode;const sourceType=options.sourceType??'notes';const chapterOnly=sourceType==='chapter';if(!chapterOnly&&!sourceText.trim())return notify('Upload a PDF or paste chapter notes first.');if(!chapterOnly&&sourceText.trim().length<40)return notify('Please provide more study material.');if(chapterOnly&&!draft.chapter)return notify('Please select a chapter first.');setBusy(true);try{const {data:{session:currentSession}}=await db.auth.getSession();if(!currentSession?.access_token)throw new Error('Please sign in again.');const response=await fetch('/api/generate-mcqs',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+currentSession.access_token},body:JSON.stringify({sourceText,sourceType,mode,count:aiCount,subject:'Science',chapter:draft.chapter,className:draft.class_name})});const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'AI MCQ creation failed.');const generated=(result.questions||[]).map((item,index)=>({...item,time_limit_seconds:20,source_number:questions.length+index+1,answer_found:false,ai_generated:true}));if(!generated.length)throw new Error('AI could not create complete MCQs from this material.');setQuestions(prev=>[...prev,...generated]);notify(`${generated.length} MCQs created. Please verify each correct answer in Exam Preview before publishing.`)}catch(err){notify(err.message||'AI MCQ creation failed.')}finally{setBusy(false)}}
  async function uploadAnswerKeyPdf(file){setAnswerKeyPdfFile(file);if(!file)return;setBusy(true);try{const {text,pages}=await readPdfText(file);const parsed=parseAnswerKey(text);const count=Object.keys(parsed).length;setAnswerKeyMap(prev=>({...prev,...parsed}));setQuestions(prev=>prev.map(item=>({...item,correct_index:parsed[item.source_number]??item.correct_index,answer_found:Object.prototype.hasOwnProperty.call(parsed,item.source_number)||item.answer_found})));notify(`Answer key read: ${pages} pages, ${count} answers detected and matched where question numbers agree.`);if(!count)notify('Answer key read, but no answers like 1-A, 2-B, 3-C were detected.')}catch(err){notify('Could not read answer key PDF: '+(err.message||'Please try another PDF.'))}finally{setBusy(false)}}
  async function beginTest(test,fromAvailableTests=false){if(profile?.role!=='teacher'&&test.class_name!==profile?.class_name)return notify('This test is for '+test.class_name+'.');if(profile?.role!=='teacher'&&!fromAvailableTests&&test.access_code&&code.trim()!==test.access_code)return notify('Enter the correct test code on the dashboard to join this test.');let qs,error;if(profile?.role==='teacher'){const result=await db.from('test_questions').select('id,prompt,options,correct_index,time_limit_seconds').eq('test_id',test.id).order('question_order');qs=result.data;error=result.error}else{const result=await db.rpc('get_test_questions',{p_test_id:test.id});qs=result.data;error=result.error}if(error)return notify(error.message);if(!qs?.length)return notify('This test has no questions yet or is not assigned to your class.');setPendingTest({...test,questions:qs.map(x=>({...x,options:x.options}))});setView('language')}
