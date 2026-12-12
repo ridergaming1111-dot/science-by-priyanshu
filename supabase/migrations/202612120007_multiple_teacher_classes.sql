@@ -8,7 +8,7 @@ language plpgsql
 security definer
 set search_path = public
 as $$
-declare v_uid uuid := auth.uid();
+declare v_uid uuid := auth.uid(); v_id uuid;
 begin
   if v_uid is null or not exists (
     select 1 from public.profiles p where p.id = v_uid and p.role = 'teacher'
@@ -18,10 +18,8 @@ begin
   end if;
   insert into public.teacher_classes(teacher_id, class_name, join_code)
   values (v_uid, trim(p_class_name), public.generate_class_join_code())
-  returning *;
-  return query select * from public.teacher_classes
-    where teacher_id = v_uid and class_name = trim(p_class_name)
-    order by created_at desc limit 1;
+  returning id into v_id;
+  return query select * from public.teacher_classes where id = v_id;
 end;
 $$;
 
