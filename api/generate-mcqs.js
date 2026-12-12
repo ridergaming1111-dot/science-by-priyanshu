@@ -51,7 +51,6 @@ export default async function handler(req, res) {
         model: MODEL,
         temperature: 0.15,
         max_tokens: 9000,
-        response_format: { type: 'json_object' },
         messages: [{ role: 'system', content: system }, { role: 'user', content: userPrompt }]
       })
     });
