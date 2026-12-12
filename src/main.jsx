@@ -48,37 +48,25 @@ function parseMcqDocument(text){
  const blocks=[];let current=null;
  for(const line of questionLines){
   const qm=line.match(starts);
-  if(qm){
-   if(current)blocks.push(current);
-   current={number:Number(qm[1]),text:qm[2]||''};
-  }else if(current){
-   current.text+=(current.text?'\n':'')+line;
-  }
+  if(qm){if(current)blocks.push(current);current={number:Number(qm[1]),text:qm[2]||''};}
+  else if(current)current.text+=(current.text?'\n':'')+line;
  }
  if(current)blocks.push(current);
- const answerMap=parseAnswerKey(answerText);
- const parsed=[];
+ const answerMap=parseAnswerKey(answerText),parsed=[];
  for(const block of blocks){
-  // Recognize parenthesized or punctuated A-D option labels, whether on separate lines or inline.
   const optionPattern=/(?:^|[\s])(?:\(([A-D])\)|([A-D])\s*[).:،,؛;\-–—])\s*/g;
   const matches=[];let m;
   while((m=optionPattern.exec(block.text))!==null){
    const letter=(m[1]||m[2]).toUpperCase();
-   const labelOffset=m[0].search(/[A-D(]/);
-   matches.push({index:letter.charCodeAt(0)-65,start:m.index+labelOffset,end:optionPattern.lastIndex});
+   matches.push({index:letter.charCodeAt(0)-65,start:m.index+m[0].search(/[A-D(]/),end:optionPattern.lastIndex});
   }
   let sequenceStart=-1;
-  for(let i=0;i<=matches.length-4;i++){
-   if(matches[i].index===0&&matches[i+1].index===1&&matches[i+2].index===2&&matches[i+3].index===3){sequenceStart=i;break;}
-  }
+  for(let i=0;i<=matches.length-4;i++)if(matches[i].index===0&&matches[i+1].index===1&&matches[i+2].index===2&&matches[i+3].index===3){sequenceStart=i;break;}
   if(sequenceStart<0)continue;
   const optionMatches=matches.slice(sequenceStart,sequenceStart+4);
   const prompt=block.text.slice(0,optionMatches[0].start).replace(/\s+/g,' ').trim();
   const options=['','','',''];
-  for(let i=0;i<4;i++){
-   const item=optionMatches[i],next=optionMatches[i+1];
-   options[item.index]=block.text.slice(item.end,next?next.start:block.text.length).replace(/\s+/g,' ').trim();
-  }
+  for(let i=0;i<4;i++){const item=optionMatches[i],next=optionMatches[i+1];options[item.index]=block.text.slice(item.end,next?next.start:block.text.length).replace(/\s+/g,' ').trim();}
   if(!prompt||options.some(x=>!x))continue;
   const answerFound=Object.prototype.hasOwnProperty.call(answerMap,block.number);
   parsed.push({prompt,options,correct_index:answerFound?answerMap[block.number]:0,source_number:block.number,answer_found:answerFound});
