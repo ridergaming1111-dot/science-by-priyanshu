@@ -123,13 +123,24 @@ grant execute on function public.submit_daily_practice_answer(uuid,integer) to a
 
 create or replace function public.get_daily_practice_subject()
 returns text
-language sql stable security definer set search_path=public set row_security=off
+language plpgsql security definer set search_path=public set row_security=off
 as $function$
-  select s.subject
-  from public.daily_practice_sessions s
-  where s.student_id=auth.uid()
-    and s.challenge_date=(now() at time zone 'Asia/Kolkata')::date
-  limit 1;
+declare v_today date := (now() at time zone 'Asia/Kolkata')::date; v_subject text;
+begin
+  insert into public.daily_practice_sessions(student_id,challenge_date,subject)
+  select a.student_id,a.challenge_date,q.subject
+  from public.daily_practice_answers a
+  join public.question_bank q on q.id=a.question_id
+  where a.student_id=auth.uid() and a.challenge_date=v_today
+  group by a.student_id,a.challenge_date,q.subject
+  order by count(*) desc
+  limit 1
+  on conflict (student_id,challenge_date) do nothing;
+
+  select s.subject into v_subject from public.daily_practice_sessions s
+  where s.student_id=auth.uid() and s.challenge_date=v_today;
+  return v_subject;
+end;
 $function$;
 revoke all on function public.get_daily_practice_subject() from public;
 grant execute on function public.get_daily_practice_subject() to authenticated;
