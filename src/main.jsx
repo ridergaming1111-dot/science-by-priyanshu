@@ -85,17 +85,24 @@ function parseMcqDocument(text){
 
 async function translateToEnglish(value){
  const textValue=String(value||'').trim();if(!textValue)return textValue;
- const endpoint='https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=en&dt=t&q='+encodeURIComponent(textValue);
- const response=await fetch(endpoint);if(!response.ok)throw new Error('English translation service is temporarily unavailable.');
- const data=await response.json();const translated=(data?.[0]||[]).map(part=>part?.[0]||'').join('').trim();
- if(!translated)throw new Error('Could not translate one of the questions. Please try again.');
- return translated;
+ const hasHindi=value=>/[\u0900-\u097F]/.test(value);
+ let lastError=null;
+ for(const source of ['auto','hi']){
+  try{
+   const endpoint='https://translate.googleapis.com/translate_a/single?client=gtx&sl='+source+'&tl=en&dt=t&q='+encodeURIComponent(textValue);
+   const response=await fetch(endpoint);if(!response.ok)throw new Error('English translation service is temporarily unavailable.');
+   const data=await response.json();const translated=(data?.[0]||[]).map(part=>part?.[0]||'').join('').trim();
+   if(!translated)throw new Error('Could not translate one of the questions.');
+   if(hasHindi(translated))throw new Error('English translation was incomplete. Please try again.');
+   return translated;
+  }catch(error){lastError=error}
+ }
+ throw lastError||new Error('English translation failed. Please try again.');
 }
 async function translateQuestionsToEnglish(items){
  const translated=[];
  for(const item of items){
-  const prompt=await translateToEnglish(item.prompt),options=[];
-  for(const option of (item.options||[]))options.push(await translateToEnglish(option));
+  const [prompt,...options]=await Promise.all([item.prompt,...(item.options||[])].map(translateToEnglish));
   translated.push({...item,prompt,options});
  }
  return translated;
