@@ -110,6 +110,27 @@ begin
 end;
 $$;
 
+create or replace function public.is_class_member_or_teacher(p_class_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+set row_security = off
+as $
+  select exists (
+    select 1 from public.teacher_classes tc
+    where tc.id = p_class_id
+      and (
+        tc.teacher_id = auth.uid()
+        or exists (
+          select 1 from public.class_members m
+          where m.class_id = tc.id and m.student_id = auth.uid()
+        )
+      )
+  );
+$;
+
 create or replace function public.can_view_class_profile(p_profile_id uuid)
 returns boolean
 language sql
@@ -153,21 +174,14 @@ with check (
 drop policy if exists "Class members and teacher view classroom" on public.teacher_classes;
 create policy "Class members and teacher view classroom"
 on public.teacher_classes for select to authenticated
-using (
-  teacher_id = auth.uid()
-  or exists (select 1 from public.class_members m where m.class_id = id and m.student_id = auth.uid())
-);
+using (public.is_class_member_or_teacher(id));
 
 drop policy if exists "Members and teacher view roster" on public.class_members;
 create policy "Members and teacher view roster"
 on public.class_members for select to authenticated
 using (
   student_id = auth.uid()
-  or exists (select 1 from public.teacher_classes tc where tc.id = class_id and tc.teacher_id = auth.uid())
-  or exists (
-    select 1 from public.class_members viewer
-    where viewer.class_id = class_members.class_id and viewer.student_id = auth.uid()
-  )
+  or public.is_class_member_or_teacher(class_id)
 );
 
 drop policy if exists "Teacher removes classroom members" on public.class_members;
@@ -180,9 +194,11 @@ revoke all on function public.create_teacher_class(text) from public;
 revoke all on function public.rotate_teacher_class_code() from public;
 revoke all on function public.join_teacher_class(text) from public;
 revoke all on function public.can_view_class_profile(uuid) from public;
+revoke all on function public.is_class_member_or_teacher(uuid) from public;
 grant execute on function public.create_teacher_class(text) to authenticated;
 grant execute on function public.rotate_teacher_class_code() to authenticated;
 grant execute on function public.join_teacher_class(text) to authenticated;
 grant execute on function public.can_view_class_profile(uuid) to authenticated;
+grant execute on function public.is_class_member_or_teacher(uuid) to authenticated;
 grant select on public.teacher_classes, public.class_members to authenticated;
 grant delete on public.class_members to authenticated;
