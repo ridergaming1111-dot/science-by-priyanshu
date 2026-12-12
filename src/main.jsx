@@ -40,11 +40,11 @@ function parseAnswerKey(text){
  return result;
 }
 function parseMcqDocument(text){
- const lines=text.split(/\r?\n/).map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean);
- const answerHeading=lines.findIndex(x=>/(answer\s*key|answers?\s*key|correct\s*answers?|उत्तर\s*माला|उत्तरमाला)/i.test(x));
+ const lines=text.split(/\r?\n/).map(x=>x.replace(/[\\t\\u00a0]+/g,' ').trim()).filter(Boolean);
+ const answerHeading=lines.findIndex(x=>/(answer\\s*key|answers?\\s*key|correct\\s*answers?|उत्तर\\s*माला|उत्तरमाला)/i.test(x));
  const questionLines=answerHeading>=0?lines.slice(0,answerHeading):lines;
- const answerText=answerHeading>=0?lines.slice(answerHeading).join('\n'):'';
- const starts=/^(?:Q(?:uestion)?\s*)?(\d{1,3})\s*[.) :\u005c-]\s*(.*)$/i;
+ const answerText=answerHeading>=0?lines.slice(answerHeading).join('\\n'):'';
+ const starts=/^(?:Q(?:uestion)?\\s*)?(\\d{1,3})\\s*[.) :\\-–—:]\\s*(.*)$/i;
  const blocks=[];let current=null;
  for(const line of questionLines){
   const qm=line.match(starts);
@@ -52,29 +52,36 @@ function parseMcqDocument(text){
    if(current)blocks.push(current);
    current={number:Number(qm[1]),text:qm[2]||''};
   }else if(current){
-   current.text+=(current.text?' ':'')+line;
+   // Keep line boundaries so options that begin on a new line remain detectable.
+   current.text+=(current.text?'\\n':'')+line;
   }
  }
  if(current)blocks.push(current);
  const answerMap=parseAnswerKey(answerText);
  const parsed=[];
  for(const block of blocks){
-  // Options may be on four separate lines or all on one PDF text line.
-  const optionPattern=/\(([A-D])\)\s*|(?:^|\s)([A-D])[.) :\u005c-]\s*/g;
+  // Accept A), A., A:, A,, A - and (A), including full-width punctuation.
+  // Whitespace after a standalone A-D label is also supported for PDFs that omit punctuation.
+  const optionPattern=/(?:^|[\\s])\\(([A-D])\\)\\s*|(?:^|[\\s])([A-D])(?:[.)、,:：,，;；\\-–—]|\\s+)\\s*/g;
   const matches=[];let m;
   while((m=optionPattern.exec(block.text))!==null){
    const letter=(m[1]||m[2]).toUpperCase();
-   matches.push({index:letter.charCodeAt(0)-65,start:m.index,end:optionPattern.lastIndex});
+   const start=m.index+(m[0].search(/[A-D(]/));
+   matches.push({index:letter.charCodeAt(0)-65,start,end:optionPattern.lastIndex});
   }
-  if(matches.length<4)continue;
-  const first=matches[0];
-  const prompt=block.text.slice(0,first.start).trim();
+  // A valid MCQ must contain all four distinct labels in A-B-C-D order.
+  let sequenceStart=-1;
+  for(let i=0;i<=matches.length-4;i++){
+   if(matches[i].index===0&&matches[i+1].index===1&&matches[i+2].index===2&&matches[i+3].index===3){sequenceStart=i;break;}
+  }
+  if(sequenceStart<0)continue;
+  const optionMatches=matches.slice(sequenceStart,sequenceStart+4);
+  const prompt=block.text.slice(0,optionMatches[0].start).trim();
   const options=['','','',''];
-  for(let i=0;i<matches.length;i++){
-   const item=matches[i];
-   const next=matches[i+1];
-   const value=block.text.slice(item.end,next?next.start:block.text.length).trim();
-   if(item.index<4)options[item.index]=value;
+  for(let i=0;i<4;i++){
+   const item=optionMatches[i];
+   const next=optionMatches[i+1];
+   options[item.index]=block.text.slice(item.end,next?next.start:block.text.length).replace(/\\s+/g,' ').trim();
   }
   if(!prompt||options.some(x=>!x))continue;
   const answerFound=Object.prototype.hasOwnProperty.call(answerMap,block.number);
