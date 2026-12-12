@@ -7,7 +7,7 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed.' });
   try {
     const authHeader = req.headers.authorization || '';
-    const accessToken = authHeader.replace(/^Bearer\\s+/i, '');
+    const accessToken = authHeader.replace(/^Bearer\s+/i, '');
     if (!accessToken) return res.status(401).json({ error: 'Please sign in again.' });
 
     const supabaseUrl = process.env.VITE_SUPABASE_URL;
