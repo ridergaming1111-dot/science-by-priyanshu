@@ -120,4 +120,18 @@ revoke all on function public.get_daily_practice_challenge(text) from public;
 revoke all on function public.submit_daily_practice_answer(uuid,integer) from public;
 grant execute on function public.get_daily_practice_challenge(text) to authenticated;
 grant execute on function public.submit_daily_practice_answer(uuid,integer) to authenticated;
+
+create or replace function public.get_daily_practice_subject()
+returns text
+language sql stable security definer set search_path=public set row_security=off
+as $function$
+  select s.subject
+  from public.daily_practice_sessions s
+  where s.student_id=auth.uid()
+    and s.challenge_date=(now() at time zone 'Asia/Kolkata')::date
+  limit 1;
+$function$;
+revoke all on function public.get_daily_practice_subject() from public;
+grant execute on function public.get_daily_practice_subject() to authenticated;
+
 notify pgrst,'reload schema';
