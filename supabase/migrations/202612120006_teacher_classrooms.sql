@@ -117,7 +117,7 @@ stable
 security definer
 set search_path = public
 set row_security = off
-as $
+as $function$
   select exists (
     select 1 from public.teacher_classes tc
     where tc.id = p_class_id
@@ -129,7 +129,7 @@ as $
         )
       )
   );
-$;
+$function$;
 
 create or replace function public.can_view_class_profile(p_profile_id uuid)
 returns boolean
