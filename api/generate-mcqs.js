@@ -26,7 +26,9 @@ export default async function handler(req, res) {
     const questionCount = Math.min(100, Math.max(1, Number(count) || 20));
     if (!['extract', 'generate'].includes(mode)) return res.status(400).json({ error: 'Invalid MCQ creation mode.' });
 
-    const gatewayToken = process.env.VERCEL_OIDC_TOKEN || process.env.AI_GATEWAY_API_KEY;
+    // Vercel exposes OIDC to runtime functions through this request header, not process.env.
+    const oidcToken = req.headers['x-vercel-oidc-token'];
+    const gatewayToken = (Array.isArray(oidcToken) ? oidcToken[0] : oidcToken) || process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN;
     if (!gatewayToken) return res.status(503).json({ error: 'AI service is not connected yet. Add AI Gateway authentication to the Vercel project to enable this feature.' });
 
     const system = [
