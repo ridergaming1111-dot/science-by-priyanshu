@@ -39,40 +39,50 @@ function parseAnswerKey(text){
  return result;
 }
 function parseMcqDocument(rawText){
- const text=String(rawText||'').normalize('NFKC').replace(/\r/g,'\n').replace(/[\u00a0\u2007\u202f]/g,' ');
+ const toAscii=s=>String(s||'').replace(/[०-९]/g,c=>String('०१२३४५६७८९'.indexOf(c))).replace(/[٠-٩]/g,c=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(c)));
+ const text=toAscii(String(rawText||'').normalize('NFKC').replace(/\r/g,'\n').replace(/[\u00a0\u2007\u202f]/g,' ').replace(/[‐‑‒–—−]/g,'-'));
  const lines=text.split(/\n+/).map(x=>x.replace(/[\t ]+/g,' ').trim()).filter(Boolean);
- const answerHeading=lines.findIndex(x=>/(answer\s*key|answers?\s*key|correct\s*answers?|उत्तर\s*माला|उत्तरमाला|उत्तर\s*कुंजी|सही\s*उत्तर)/i.test(x));
+ const answerHeading=lines.findIndex(x=>/(answer\s*key|answers?\s*key|correct\s*answers?|उत्तर\s*माला|उत्तरमाला|उत्तर\s*कुंजी|सही\s*उत्तर|उत्तर सूची)/i.test(x));
  const questionLines=answerHeading>=0?lines.slice(0,answerHeading):lines;
  const answerText=answerHeading>=0?lines.slice(answerHeading).join('\n'):'';
- const starts=/^(?:(?:Q(?:uestion)?|प्रश्न)\s*)?(\d{1,3})\s*[.)\-–—:：]\s*(.*)$/i;
+ const starts=/^\s*(?:(?:Q(?:uestion)?|प्रश्न)\s*)?[\(\[]?(\d{1,3})[\)\].\-:：]\s*(.*)$/i;
  const blocks=[];let current=null;
  for(const line of questionLines){
   const qm=line.match(starts);
-  if(qm){if(current)blocks.push(current);current={number:Number(qm[1]),text:qm[2]||''};}
-  else if(current)current.text+=(current.text?' ':'')+line;
+  if(qm){
+   if(current)blocks.push(current);
+   current={number:Number(qm[1]),text:qm[2]||''};
+  }else if(current){
+   current.text+=(current.text?' ':'')+line;
+  }
  }
  if(current)blocks.push(current);
- const answerMap=parseAnswerKey(answerText),parsed=[];
- const labelMap={'A':0,'B':1,'C':2,'D':3,'क':0,'ख':1,'ग':2,'घ':3,'1':0,'2':1,'3':2,'4':3};
- const marker=/(?:^|\s)(?:\(([A-Dकखगघ1-4])\)|\[([A-Dकखगघ1-4])\]|([A-Dकखगघ])\s*[).:：]|([1-4])\s*[).:：])\s*/g;
+ const answerMap=parseAnswerKey(answerText||text.slice(Math.max(0,text.search(/(?:answer\s*key|उत्तर\s*माला|उत्तरमाला|उत्तर\s*कुंजी)/i))));
+ const parsed=[];
+ const labelMap={'A':0,'B':1,'C':2,'D':3,'क':0,'ख':1,'ग':2,'घ':3,'अ':0,'ब':1,'स':2,'द':3,'1':0,'2':1,'3':2,'4':3};
+ const marker=/(?:^|[\s|])(?:\(([A-Dकखगघअबसद1-4])\)|\[([A-Dकखगघअबसद1-4])\]|([A-Dकखगघअबसद])\s*[).:：]|([1-4])\s*[).:：])\s*/g;
  for(const block of blocks){
-  const matches=[];let m;
-  while((m=marker.exec(block.text))!==null){
-   const label=(m[1]||m[2]||m[3]||m[4]||'').toUpperCase();
-   matches.push({index:labelMap[label],start:m.index+m[0].search(/[A-Dकखगघ1-4\[]/),end:marker.lastIndex});
+  const source=block.text.replace(/\s+/g,' ').trim();
+  const matches=[];let m;marker.lastIndex=0;
+  while((m=marker.exec(source))!==null){
+   const raw=(m[1]||m[2]||m[3]||m[4]||'');
+   const label=raw.toUpperCase();
+   const idx=labelMap[label];
+   if(idx===undefined)continue;
+   const tokenOffset=m[0].search(/[A-Dकखगघअबसद1-4]/i);
+   matches.push({index:idx,start:m.index+Math.max(0,tokenOffset),end:marker.lastIndex});
   }
   let sequenceStart=-1;
   for(let i=0;i<=matches.length-4;i++){
-   const seq=matches.slice(i,i+4).map(x=>x.index);
-   if(seq.join(',')==='0,1,2,3'){sequenceStart=i;break;}
+   if(matches.slice(i,i+4).map(x=>x.index).join(',')==='0,1,2,3'){sequenceStart=i;break;}
   }
   if(sequenceStart<0)continue;
   const opts=matches.slice(sequenceStart,sequenceStart+4);
-  const prompt=block.text.slice(0,opts[0].start).replace(/\s+/g,' ').trim();
+  const prompt=source.slice(0,opts[0].start).replace(/^[\s:;,.]+|[\s:;,.]+$/g,'').trim();
   const options=['','','',''];
   for(let i=0;i<4;i++){
    const item=opts[i],next=opts[i+1];
-   options[item.index]=block.text.slice(item.end,next?next.start:block.text.length).replace(/\s+/g,' ').replace(/[;；]+$/,'').trim();
+   options[item.index]=source.slice(item.end,next?next.start:source.length).replace(/^[\s:;,.]+|[\s;；,]+$/g,'').trim();
   }
   if(!prompt||options.some(x=>!x)||new Set(options.map(x=>x.toLocaleLowerCase())).size!==4)continue;
   const found=Object.prototype.hasOwnProperty.call(answerMap,block.number);
