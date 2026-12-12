@@ -360,3 +360,8 @@ input:focus,select:focus,textarea:focus{border-color:#4389cc;box-shadow:0 0 0 4p
 
 /* Keep teacher identity typography separate from the large classroom join code */
 .class-code-box:has(.class-teacher-profile){align-items:flex-start;background:#f8fafc;border-style:solid;border-color:#e6ecf4;padding:18px 20px}.class-teacher-profile{width:100%}.class-teacher-profile strong{font-size:15px;letter-spacing:0;color:#24364d;line-height:1.4;font-weight:700}.class-teacher-profile small{font-size:11px;letter-spacing:0;text-align:left}
+
+
+/* Smart AI MCQ Creator */
+.ai-mcq-box{border:1px solid #c9dcf4;background:linear-gradient(145deg,#f6faff,#fff);border-radius:15px;padding:16px;margin:18px 0;display:flex;flex-direction:column;gap:9px}.ai-mcq-box h3{display:flex;align-items:center;gap:8px;color:#174f8d;margin:0}.ai-mcq-box textarea{min-height:110px}.ai-mcq-box .upload{margin:0}.ai-confidence{display:inline-block;margin:7px 0;padding:6px 9px;border-radius:8px;background:#fff4dc;color:#80550b;font-size:11px;font-weight:750}.draft-q{overflow-wrap:anywhere}
+@media(max-width:520px){.ai-mcq-box{padding:12px;margin:12px 0}.ai-mcq-box h3{font-size:14px}}
