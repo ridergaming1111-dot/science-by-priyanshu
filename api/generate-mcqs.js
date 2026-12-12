@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 
-const MODEL = 'alibaba/qwen3.5-flash';
-const GATEWAY_URL = 'https://ai-gateway.vercel.sh/v1/chat/completions';
+const MODEL = 'gemini-3.1-flash-lite';
+const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed.' });
@@ -27,10 +27,8 @@ export default async function handler(req, res) {
     const questionCount = Math.min(100, Math.max(1, Number(count) || 20));
     if (!['auto', 'extract', 'generate'].includes(mode)) return res.status(400).json({ error: 'Invalid MCQ creation mode.' });
 
-    // Vercel exposes OIDC to runtime functions through this request header, not process.env.
-    const oidcToken = req.headers['x-vercel-oidc-token'];
-    const gatewayToken = (Array.isArray(oidcToken) ? oidcToken[0] : oidcToken) || process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN;
-    if (!gatewayToken) return res.status(503).json({ error: 'AI service is not connected yet. Add AI Gateway authentication to the Vercel project to enable this feature.' });
+    const geminiApiKey = process.env.GEMINI_API_KEY;
+    if (!geminiApiKey) return res.status(503).json({ error: 'Free Gemini AI is not connected yet. Add GEMINI_API_KEY in Vercel Environment Variables.' });
 
     const system = [
       'You are an expert Indian school examination question setter, especially familiar with NCERT and Bihar Board Class 9 and 10.',
@@ -51,24 +49,39 @@ export default async function handler(req, res) {
           : 'Create new exam-style MCQs from this study material. Cover the important concepts evenly.';
     const userPrompt = task + '\nAcademic class: ' + className + '\nSubject: ' + subject + '\nChapter: ' + (chapter || 'Not specified') + '\nRequested maximum: ' + questionCount + '\n\nSOURCE MATERIAL:\n' + (chapterOnly ? 'Generate from the named syllabus chapter: ' + chapter : sourceText.trim());
 
-    const response = await fetch(GATEWAY_URL, {
+    const response = await fetch(GEMINI_URL, {
       method: 'POST',
-      headers: { Authorization: 'Bearer ' + gatewayToken, 'Content-Type': 'application/json' },
+      headers: { 'x-goog-api-key': geminiApiKey, 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        model: MODEL,
-        temperature: 0.15,
-        max_tokens: 9000,
-        messages: [{ role: 'system', content: system }, { role: 'user', content: userPrompt }]
+        systemInstruction: { parts: [{ text: system }] },
+        contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+        generationConfig: {
+          temperature: 0.15,
+          maxOutputTokens: 9000,
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: 'OBJECT',
+            properties: {
+              questions: { type: 'ARRAY', items: { type: 'OBJECT', properties: {
+                prompt: { type: 'STRING' },
+                options: { type: 'ARRAY', items: { type: 'STRING' } },
+                correct_index: { type: 'INTEGER' },
+                explanation: { type: 'STRING' },
+                answer_confidence: { type: 'STRING', enum: ['high', 'low'] }
+              }, required: ['prompt', 'options', 'correct_index', 'explanation', 'answer_confidence'] } }
+            }, required: ['questions']
+          }
+        }
       })
     });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
-      const message = payload?.error?.message || payload?.message || 'AI service request failed.';
+      const message = payload?.error?.message || 'Gemini AI request failed.';
       const status = response.status === 401 || response.status === 403 ? 503 : response.status === 429 ? 429 : 502;
-      return res.status(status).json({ error: message });
+      return res.status(status).json({ error: response.status === 429 ? 'Gemini free-tier limit reached. Please wait and try again later.' : message });
     }
-    const content = payload?.choices?.[0]?.message?.content;
-    if (!content) return res.status(502).json({ error: 'AI returned an empty response. Please try again.' });
+    const content = payload?.candidates?.[0]?.content?.parts?.map(part => part.text || '').join('') || '';
+    if (!content) return res.status(502).json({ error: 'Gemini returned an empty response. Please try again.' });
     let parsed;
     try { parsed = JSON.parse(content); }
     catch {
