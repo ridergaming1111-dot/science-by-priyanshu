@@ -355,3 +355,5 @@ input:focus,select:focus,textarea:focus{border-color:#4389cc;box-shadow:0 0 0 4p
 
 /* Multiple teacher class tabs */
 .class-switcher{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 6px}.class-tab{border:1px solid var(--line,#dbe3ee);background:var(--surface,#fff);color:var(--text,#334155);padding:9px 13px;border-radius:10px;font-weight:700;cursor:pointer}.class-tab.active{background:#eaf3ff;border-color:#76a8df;color:#174f8d}
+
+.class-teacher-profile{display:flex;align-items:center;gap:12px;margin-top:10px}.class-teacher-profile strong,.class-teacher-profile small{display:block}.class-teacher-profile small{font-size:11px;color:#8290a2;margin-top:4px}
