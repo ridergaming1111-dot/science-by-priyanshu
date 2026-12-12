@@ -1,5 +1,5 @@
 -- Assign new examinations to one specific teacher classroom while preserving legacy class-wide tests.
-alter table public.tests add column if not exists class_id uuid references public.teacher_classes(id) on delete set null;
+alter table public.tests add column if not exists class_id uuid references public.teacher_classes(id) on delete restrict;
 create index if not exists tests_classroom_status_idx on public.tests(class_id, status, created_at desc);
 
 create or replace function public.student_can_access_test(p_test_id uuid)
@@ -30,10 +30,10 @@ with check (teacher_id=auth.uid() and exists(select 1 from public.profiles p whe
 and (class_id is null or exists(select 1 from public.teacher_classes tc where tc.id=class_id and tc.teacher_id=auth.uid())));
 
 create or replace function public.get_test_questions(p_test_id uuid)
-returns table(id uuid,prompt text,options jsonb,marks integer,time_limit_seconds integer)
+returns table(id uuid,prompt text,options jsonb,marks integer)
 language sql security definer set search_path=public
 as $function$
- select q.id,q.prompt,q.options,1,q.time_limit_seconds from public.test_questions q
+ select q.id,q.prompt,q.options,1 from public.test_questions q
  where q.test_id=p_test_id and public.student_can_access_test(p_test_id)
  order by q.question_order,q.created_at;
 $function$;
@@ -92,3 +92,52 @@ revoke all on function public.submit_timed_exam(uuid,boolean) from public;
 grant execute on function public.get_test_questions(uuid) to authenticated;
 grant execute on function public.start_test_question(uuid,uuid,boolean) to authenticated;
 grant execute on function public.submit_timed_exam(uuid,boolean) to authenticated;
+
+
+-- Keep the legacy submission RPC protected by the same classroom membership rule.
+create or replace function public.submit_exam(
+  p_test_id uuid,
+  p_responses jsonb,
+  p_auto boolean default false
+)
+returns table(id uuid,score numeric,total_marks numeric,status text)
+language plpgsql
+security definer
+set search_path=public
+as $function$
+declare
+ v_uid uuid:=auth.uid();
+ v_positive numeric(8,2);
+ v_negative numeric(8,2);
+ v_total numeric(10,2);
+ v_score numeric(10,2);
+ v_attempt uuid;
+begin
+ if v_uid is null then raise exception 'Please sign in first.'; end if;
+ if not public.student_can_access_test(p_test_id) then
+  raise exception 'This examination is not available for your classroom.';
+ end if;
+ select t.positive_marks,t.negative_marks into v_positive,v_negative
+ from public.tests t where t.id=p_test_id;
+ if exists(select 1 from public.test_attempts a where a.test_id=p_test_id and a.student_id=v_uid) then
+  raise exception 'You have already submitted this examination.';
+ end if;
+ select count(*)*v_positive,
+  coalesce(sum(case
+   when (p_responses->>q.id::text) ~ '^[0-3]$'
+    and (p_responses->>q.id::text)::integer=q.correct_index then v_positive
+   when (p_responses->>q.id::text) ~ '^[0-3]$' then -v_negative
+   else 0 end),0)
+ into v_total,v_score
+ from public.test_questions q where q.test_id=p_test_id;
+ insert into public.test_attempts(test_id,student_id,score,total_marks,status,submitted_at)
+ values(p_test_id,v_uid,coalesce(v_score,0),coalesce(v_total,0),
+  case when p_auto then 'auto_submitted' else 'submitted' end,now())
+ returning test_attempts.id into v_attempt;
+ return query select a.id,a.score,a.total_marks,a.status
+ from public.test_attempts a where a.id=v_attempt;
+end;
+$function$;
+
+revoke all on function public.submit_exam(uuid,jsonb,boolean) from public;
+grant execute on function public.submit_exam(uuid,jsonb,boolean) to authenticated;
