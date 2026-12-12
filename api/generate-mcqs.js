@@ -20,11 +20,12 @@ export default async function handler(req, res) {
     const { data: profile, error: profileError } = await supabase.from('profiles').select('role').eq('id', userData.user.id).single();
     if (profileError || profile?.role !== 'teacher') return res.status(403).json({ error: 'Only teacher accounts can create AI questions.' });
 
-    const { sourceText, mode = 'extract', count = 20, subject = 'Science', chapter = '' } = req.body || {};
-    if (typeof sourceText !== 'string' || sourceText.trim().length < 40) return res.status(400).json({ error: 'Please provide at least a few lines of readable text.' });
-    if (sourceText.length > 50000) return res.status(413).json({ error: 'Text is too long. Please upload a shorter PDF or split it into parts (maximum 50,000 characters).' });
+    const { sourceText = '', sourceType = 'notes', mode = 'auto', count = 20, subject = 'Science', chapter = '', className = 'Class 10' } = req.body || {};
+    const chapterOnly = sourceType === 'chapter' && typeof chapter === 'string' && chapter.trim().length > 0;
+    if (!chapterOnly && (typeof sourceText !== 'string' || sourceText.trim().length < 40)) return res.status(400).json({ error: 'Please provide a chapter, PDF, or a few lines of readable notes.' });
+    if (typeof sourceText === 'string' && sourceText.length > 50000) return res.status(413).json({ error: 'Text is too long. Please upload a shorter PDF or split it into parts (maximum 50,000 characters).' });
     const questionCount = Math.min(100, Math.max(1, Number(count) || 20));
-    if (!['extract', 'generate'].includes(mode)) return res.status(400).json({ error: 'Invalid MCQ creation mode.' });
+    if (!['auto', 'extract', 'generate'].includes(mode)) return res.status(400).json({ error: 'Invalid MCQ creation mode.' });
 
     // Vercel exposes OIDC to runtime functions through this request header, not process.env.
     const oidcToken = req.headers['x-vercel-oidc-token'];
@@ -41,10 +42,14 @@ export default async function handler(req, res) {
       'Never guess a dubious answer. If uncertain, set answer_confidence to "low" and still provide your best proposed answer with a brief explanation.',
       'Do not include question numbering inside prompt. No markdown fences or extra text.'
     ].join(' ');
-    const task = mode === 'extract'
-      ? 'Extract and normalize the existing MCQs from this source. Do not create unrelated questions. If fewer than the requested number exist, return only the ones actually present.'
-      : 'Create new exam-style MCQs from this study material. Cover the important concepts evenly.';
-    const userPrompt = task + '\nSubject: ' + subject + '\nChapter: ' + (chapter || 'Not specified') + '\nRequested maximum: ' + questionCount + '\n\nSOURCE MATERIAL:\n' + sourceText.trim();
+    const task = chapterOnly
+      ? 'Create new exam-ready MCQs from the named school syllabus chapter using reliable Class 9/10 NCERT and Bihar Board level knowledge. Cover definitions, concepts, examples, applications and common exam facts. Do not pretend that chapter text was uploaded.'
+      : mode === 'extract'
+        ? 'Extract and normalize the existing MCQs from this source. Do not create unrelated questions. If fewer than the requested number exist, return only the ones actually present.'
+        : mode === 'auto'
+          ? 'If this source contains existing MCQs, extract and normalize them. If it does not contain MCQs (or contains only notes/lesson text), create fresh exam-ready MCQs strictly from the material. Do not return an empty list merely because no MCQ formatting is present.'
+          : 'Create new exam-style MCQs from this study material. Cover the important concepts evenly.';
+    const userPrompt = task + '\nAcademic class: ' + className + '\nSubject: ' + subject + '\nChapter: ' + (chapter || 'Not specified') + '\nRequested maximum: ' + questionCount + '\n\nSOURCE MATERIAL:\n' + (chapterOnly ? 'Generate from the named syllabus chapter: ' + chapter : sourceText.trim());
 
     const response = await fetch(GATEWAY_URL, {
       method: 'POST',
