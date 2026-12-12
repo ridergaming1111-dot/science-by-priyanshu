@@ -270,3 +270,64 @@ input:focus,select:focus,textarea:focus{border-color:#4389cc;box-shadow:0 0 0 4p
 @media(prefers-reduced-motion:reduce){
  *,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}
 }
+
+
+/* Mobile-first dashboard refinement: slimmer icon rail and denser content */
+@media(max-width:680px){
+  .sidebar{width:60px;min-width:60px;flex:0 0 60px;padding:15px 6px}
+  .sidebar .brand{padding-bottom:18px}
+  .sidebar .brand-icon{width:40px;height:40px}
+  .sidebar nav{gap:7px}
+  .sidebar nav button,.sidebar nav button:not(.nav-active){min-height:44px;padding:10px 3px}
+  .sidebar nav button svg{width:19px;height:19px}
+  .sidebar .logout{padding:11px 3px}
+  .main{width:calc(100% - 60px);padding:15px 11px 24px}
+  .topbar{min-height:44px;margin-bottom:13px;gap:7px}
+  .topbar h2{font-size:19px;letter-spacing:-.4px}
+  .topbar-heading>.muted{font-size:8px;letter-spacing:.65px}
+  .user-chip .avatar{width:34px;height:34px}
+  .welcome{min-height:120px;padding:16px 15px;border-radius:14px}
+  .welcome h1{font-size:19px;margin:7px 0 4px}
+  .welcome p{font-size:11px;margin:0;max-width:190px}
+  .welcome .pill{font-size:8px;padding:4px 7px}
+  .welcome>svg{width:34px;height:34px}
+  .stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
+  .stats .stat:last-child:nth-child(odd){grid-column:1/-1}
+  .stat{min-height:62px;padding:9px 10px;gap:7px;border-radius:11px}
+  .stat-icon{width:30px;height:30px;border-radius:9px}
+  .stat-icon svg{width:16px;height:16px}
+  .stat b{font-size:17px}
+  .stat small{font-size:9px;line-height:1.25}
+  .panel{padding:13px;margin-top:11px;border-radius:13px}
+  .panel h3{font-size:14px}
+  .panel p.muted{font-size:11px;line-height:1.45}
+  .panel>.section-head{gap:7px}
+  .section-head h3{font-size:14px}
+  .text-btn{font-size:11px;padding:6px 7px}
+  .test-row{gap:9px;padding:11px 5px;border-radius:9px}
+  .test-icon{width:33px;height:33px;border-radius:10px}
+  .test-info{flex-basis:calc(100% - 44px)}
+  .test-info b{font-size:12px;line-height:1.35}
+  .test-info small{font-size:10px;line-height:1.35}
+  .test-actions{padding-left:42px;gap:6px}
+  .test-actions button{min-height:33px;font-size:10px;padding:7px 9px}
+  .inline{gap:7px}
+  .inline input,.inline button{min-height:39px;font-size:12px}
+}
+@media(max-width:420px){
+  .sidebar{width:54px;min-width:54px;flex-basis:54px;padding:13px 5px}
+  .sidebar .brand-icon{width:36px;height:36px}
+  .sidebar nav button,.sidebar nav button:not(.nav-active){min-height:42px}
+  .main{width:calc(100% - 54px);padding:13px 9px 22px}
+  .topbar h2{font-size:17px}
+  .welcome{min-height:112px;padding:14px 12px}
+  .welcome h1{font-size:17px}
+  .welcome p{font-size:10px;max-width:165px}
+  .welcome>svg{width:29px;height:29px}
+  .stats{gap:6px}
+  .stat{min-height:58px;padding:8px}
+  .stat b{font-size:16px}
+  .stat small{font-size:8px}
+  .panel{padding:11px}
+  .test-actions{padding-left:0}
+}
