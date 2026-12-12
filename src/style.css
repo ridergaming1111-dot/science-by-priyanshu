@@ -386,3 +386,18 @@ input:focus,select:focus,textarea:focus{border-color:#4389cc;box-shadow:0 0 0 4p
 .student-history-row>strong small{display:inline;color:#8290a3}
 @media(max-width:820px){.student-insights{grid-template-columns:1fr}.student-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:680px){.student-insights{gap:0}.student-history-row{align-items:flex-start}.student-history-row>strong{font-size:11px}.student-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* In-app notifications */
+.notification-bell{position:relative;width:40px;height:40px;border:1px solid #e4eaf2;border-radius:12px;background:#fff;color:#344861;display:grid;place-items:center;cursor:pointer}
+.notification-bell span{position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;padding:0 4px;border-radius:99px;background:#d83b4b;color:#fff;font-size:10px;font-weight:800;display:grid;place-items:center;border:2px solid #fff}
+.notification-actions{display:flex;gap:8px;flex-wrap:wrap}
+.notification-row{width:100%;display:flex;align-items:flex-start;gap:13px;text-align:left;padding:15px 8px;border:0;border-bottom:1px solid #edf1f6;background:#fff;cursor:pointer;color:inherit}
+.notification-row:hover{background:#f8fbff}
+.notification-unread{background:#f2f7ff}
+.notification-symbol{width:38px;height:38px;flex:0 0 38px;border-radius:12px;background:#e9f1fb;color:#1e5b98;display:grid;place-items:center}
+.notification-copy{min-width:0;flex:1}
+.notification-copy b,.notification-copy small{display:block}
+.notification-copy b{font-size:13px;color:#263b55}
+.notification-copy small{font-size:11px;color:#77869a;margin-top:4px;line-height:1.5}
+.notification-dot{width:8px;height:8px;border-radius:50%;background:#2876c7;margin:7px 5px 0}
+@media(max-width:520px){.notification-actions{width:100%}.notification-actions button{flex:1}.notification-row{padding:13px 2px}}
