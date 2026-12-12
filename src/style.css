@@ -152,3 +152,28 @@ input:focus,select:focus,textarea:focus{border-color:#4389cc;box-shadow:0 0 0 4p
   .topbar-actions { gap:5px; }
   .topbar h2 { font-size:18px; }
 }
+
+
+/* Compact icon-only navigation rail; keep sign out below all sections */
+.sidebar{width:76px;min-width:76px;flex:0 0 76px;padding:24px 9px;}
+.sidebar .brand{justify-content:center;padding:0 0 26px;}
+.sidebar .brand>div:last-child{display:none;}
+.sidebar .brand-icon{margin:auto;}
+.sidebar nav{display:grid;gap:8px;}
+.sidebar nav button,.sidebar nav button:not(.nav-active){width:100%;min-width:0;min-height:46px;display:flex;align-items:center;justify-content:center;padding:12px 5px;gap:0;font-size:0;}
+.sidebar nav button svg{width:21px;height:21px;flex:0 0 21px;}
+.sidebar nav button.nav-active{font-size:0;}
+.sidebar .logout{margin-top:auto;display:flex;align-items:center;justify-content:center;gap:0;padding:13px 4px;font-size:0;}
+.sidebar .logout svg{width:20px;height:20px;flex-shrink:0;}
+.main{min-width:0;width:calc(100% - 76px);}
+.topbar-logout{display:none!important;}
+@media(max-width:680px){
+ .sidebar{position:sticky;top:0;width:76px;min-width:76px;flex:0 0 76px;height:100vh;min-height:100vh;padding:18px 8px;overflow-y:auto;}
+ .sidebar .brand{justify-content:center;padding:0 0 22px;}
+ .sidebar .brand>div:last-child{display:none;}
+ .sidebar nav{display:grid;gap:8px;}
+ .sidebar nav button,.sidebar nav button:not(.nav-active){width:100%;min-width:0;min-height:46px;flex-direction:row;justify-content:center;align-items:center;padding:12px 4px;font-size:0;}
+ .sidebar nav button.nav-active{font-size:0;}
+ .sidebar .logout{font-size:0;justify-content:center;padding:13px 4px;}
+ .main{width:calc(100% - 76px);flex:1 1 auto;min-width:0;padding:19px 12px 28px;}
+}
