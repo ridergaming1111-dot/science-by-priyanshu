@@ -46,41 +46,55 @@ function parseAnswerKey(text){
 function parseMcqDocument(rawText){
  const toAscii=s=>String(s||'').replace(/[०-९]/g,c=>String('०१२३४५६७८९'.indexOf(c))).replace(/[٠-٩]/g,c=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(c)));
  const text=toAscii(String(rawText||'').normalize('NFKC').replace(/\r/g,'\n').replace(/[ \u00a0\u2007\u202f]+/g,' ').replace(/[‐-‒–—−]/g,'-').replace(/\u00ad/g,''));
- const lines=text.split(/\n+/).map(x=>x.replace(/[\t ]+/g,' ').trim()).filter(Boolean);
+ let lines=text.split(/\n+/).map(x=>x.replace(/[\t ]+/g,' ').trim()).filter(Boolean);
  const answerHeading=lines.findIndex(x=>/(answer\s*key|answers?\s*key|correct\s*answers?|उत्तर\s*माला|उत्तरमाला|उत्तर\s*कुंजी|सही\s*उत्तर|उत्तर सूची)/i.test(x));
- const questionLines=answerHeading>=0?lines.slice(0,answerHeading):lines;
+ const questionText=(answerHeading>=0?lines.slice(0,answerHeading):lines).join('\n');
  const answerText=answerHeading>=0?lines.slice(answerHeading).join('\n'):'';
- // Accept numbered questions with punctuation, brackets, Q/Question/प्रश्न prefix, or a number followed by question text.
- const starts=/^\s*(?:(?:Q(?:uestion)?|प्रश्न)\s*)?[\[(]?\s*(\d{1,3})\s*[\])]?\s*(?:[.)\-:：]\s*|\s+)(.*)$/i;
- const blocks=[];let current=null;
- for(const line of questionLines){
-  const qm=line.match(starts);
-  if(qm){
-   if(current)blocks.push(current);
-   current={number:Number(qm[1]),text:qm[2]||''};
-  }else if(current){
-   current.text+=(current.text?' ':'')+line;
+ // PDF.js may return an entire page as one line. Split inline numbered questions,
+ // but only when the previous question already contains its D/घ option.
+ const questionStart=/(\d{1,3})\s*[.)]\s*(?=[^\s])/g;
+ const candidates=[];let hit;
+ while((hit=questionStart.exec(questionText))!==null)candidates.push({number:Number(hit[1]),start:hit.index,end:questionStart.lastIndex});
+ const starts=[];
+ let expected=1,lastBoundary=0;
+ for(const candidate of candidates){
+  if(candidate.number!==expected)continue;
+  if(expected===1){
+   starts.push(candidate);expected=2;lastBoundary=candidate.start;continue;
   }
+  const previous=questionText.slice(lastBoundary,candidate.start);
+  if(!/(?:\(\s*D\s*\)|\[\s*D\s*\]|\bD\s*[).:：\-]|\(\s*घ\s*\)|\bघ\s*[).:：\-])/i.test(previous))continue;
+  starts.push(candidate);expected++;lastBoundary=candidate.start;
  }
- if(current)blocks.push(current);
- const answerMap=parseAnswerKey(answerText||'');
+ let blocks=[];
+ if(starts.length){
+  for(let i=0;i<starts.length;i++){
+   const a=starts[i],b=starts[i+1];
+   blocks.push({number:a.number,text:questionText.slice(a.end,b?b.start:questionText.length).replace(/^[\s:;,.|]+/,'').trim()});
+  }
+ }else{
+  const numbered=/^\s*(?:(?:Q(?:uestion)?|प्रश्न)\s*)?[\[(]?\s*(\d{1,3})\s*[\])]?\s*(?:[.)\-:：]\s*|\s+)(.*)$/i;
+  let current=null;
+  for(const line of questionText.split(/\n+/).map(x=>x.trim()).filter(Boolean)){
+   const qm=line.match(numbered);
+   if(qm){if(current)blocks.push(current);current={number:Number(qm[1]),text:qm[2]||''};}
+   else if(current)current.text+=(current.text?' ':'')+line;
+  }
+  if(current)blocks.push(current);
+ }
+ const answerMap=parseAnswerKey(answerText);
  const parsed=[];
  const labelMap={'A':0,'B':1,'C':2,'D':3,'क':0,'ख':1,'ग':2,'घ':3,'अ':0,'ब':1,'स':2,'द':3,'1':0,'2':1,'3':2,'4':3};
- // Also accepts labels separated from option text only by whitespace, useful when PDF extraction drops punctuation.
- const marker=/(?:^|[\s|])(?:\(\s*([A-Dकखगघअबसद1-4])\s*\)|\[\s*([A-Dकखगघअबसद1-4])\s*\]|([A-Dकखगघअबसद])\s*[).:：\-]|([1-4])\s*[).:：\-]|([A-Dकखगघअबसद])(?=\s+))/g;
+ const marker=/(?:^|[\s|])(?:\(\s*([A-Dकखगघअबसद1-4])\s*\)|\[\s*([A-Dकखगघअबसद1-4])\s*\]|([A-Dकखगघअबसद])\s*[).:：\-]|([1-4])\s*[).:：\-])/g;
  for(const block of blocks){
   const source=block.text.replace(/\s+/g,' ').trim();
   const matches=[];let m;marker.lastIndex=0;
   while((m=marker.exec(source))!==null){
-   const raw=(m[1]||m[2]||m[3]||m[4]||m[5]||'');
-   const label=raw.toUpperCase(),idx=labelMap[label];
-   if(idx===undefined)continue;
+   const raw=(m[1]||m[2]||m[3]||m[4]||'');
+   const idx=labelMap[raw.toUpperCase()];if(idx===undefined)continue;
    const tokenOffset=m[0].search(/[A-Dकखगघअबसद1-4]/i);
-   const start=m.index+Math.max(0,tokenOffset);
-   if(matches.length&&matches[matches.length-1].start===start)continue;
-   matches.push({index:idx,start,end:marker.lastIndex});
+   matches.push({index:idx,start:m.index+Math.max(0,tokenOffset),end:marker.lastIndex});
   }
-  // Find the first complete A-B-C-D (or क-ख-ग-घ etc.) option sequence.
   let sequenceStart=-1;
   for(let i=0;i<=matches.length-4;i++){
    if(matches.slice(i,i+4).map(x=>x.index).join(',')==='0,1,2,3'){sequenceStart=i;break;}
