@@ -173,8 +173,8 @@ function reviewQuestionSet(items){
 async function addStudyMaterialWatermark(file){
  const type=file.type||'';
  const name=file.name||'';
- const isPdf=type==='application/pdf'||/\\.pdf$/i.test(name);
- const isImage=['image/jpeg','image/png'].includes(type)||/\\.(jpe?g|png)$/i.test(name);
+ const isPdf=type==='application/pdf'||/\.pdf$/i.test(name);
+ const isImage=['image/jpeg','image/png'].includes(type)||/\.(jpe?g|png)$/i.test(name);
  if(!isPdf&&!isImage)return file;
  if(isPdf){
   const bytes=await file.arrayBuffer();
@@ -186,7 +186,7 @@ async function addStudyMaterialWatermark(file){
    const size=Math.max(18,Math.min(34,width*0.055));
    const textWidth=font.widthOfTextAtSize(label,size);
    page.drawText(label,{x:(width-textWidth)/2,y:height*0.48,size,font,color:rgb(0.45,0.48,0.52),opacity:0.18,rotate:degrees(-32)});
-   page.drawText('Bihar Board Learning Platform',{x:24,y:16,size:8,font,color:rgb(0.45,0.48,0.52),opacity:0.55});
+   page.drawText('LEARN • PRACTICE • SUCCEED',{x:24,y:16,size:8,font,color:rgb(0.45,0.48,0.52),opacity:0.55});
   }
   const output=await pdf.save();
   return new File([output],name,{type:'application/pdf',lastModified:Date.now()});
@@ -204,7 +204,7 @@ async function addStudyMaterialWatermark(file){
  ctx.font='bold '+size+'px Arial';ctx.fillText(label,0,0);ctx.restore();
  ctx.save();ctx.globalAlpha=0.72;ctx.fillStyle='#667085';ctx.textAlign='left';
  ctx.font='bold '+Math.max(12,Math.min(24,canvas.width*0.025))+'px Arial';
- ctx.fillText('Bihar Board Learning Platform',Math.max(12,canvas.width*0.025),canvas.height-Math.max(12,canvas.width*0.025));
+ ctx.fillText('LEARN • PRACTICE • SUCCEED',Math.max(12,canvas.width*0.025),canvas.height-Math.max(12,canvas.width*0.025));
  ctx.restore();
  bitmap.close();
  const outputType=type==='image/png'?'image/png':'image/jpeg';
