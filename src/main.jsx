@@ -186,7 +186,7 @@ async function addStudyMaterialWatermark(file){
    const size=Math.max(18,Math.min(34,width*0.055));
    const textWidth=font.widthOfTextAtSize(label,size);
    page.drawText(label,{x:(width-textWidth)/2,y:height*0.48,size,font,color:rgb(0.45,0.48,0.52),opacity:0.18,rotate:degrees(-32)});
-   page.drawText('LEARN • PRACTICE • SUCCEED',{x:24,y:16,size:8,font,color:rgb(0.45,0.48,0.52),opacity:0.55});
+   page.drawText('LEARN | PRACTICE | SUCCEED',{x:24,y:16,size:8,font,color:rgb(0.45,0.48,0.52),opacity:0.55});
   }
   const output=await pdf.save();
   return new File([output],name,{type:'application/pdf',lastModified:Date.now()});
