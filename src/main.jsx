@@ -2,6 +2,7 @@ import React, {useEffect,useMemo,useRef,useState} from 'react';
 import ownerPhoto from './assets/priyanshu-owner-about.webp';
 import {createRoot} from 'react-dom/client';
 import {createClient} from '@supabase/supabase-js';
+import { PDFDocument, rgb, degrees, StandardFonts } from 'pdf-lib';
 import {Atom,BookOpen,ClipboardList,LogOut,Plus,Upload,Users,Trophy,Medal,ClipboardCheck,Clock,ChartNoAxesColumnIncreasing,ChartPie,School,ShieldCheck,ArrowRight,ArrowLeft,RefreshCw,FileText,CheckCircle2,Menu,Camera,Bell,CheckCheck,Phone,Lock} from 'lucide-react';
 import './style.css';
 
@@ -168,6 +169,49 @@ function reviewQuestionSet(items){
  return {duplicates,issues,needsAttention:issues.filter(x=>x.notes.length).length};
 }
 
+
+async function addStudyMaterialWatermark(file){
+ const type=file.type||'';
+ const name=file.name||'';
+ const isPdf=type==='application/pdf'||/\\.pdf$/i.test(name);
+ const isImage=['image/jpeg','image/png'].includes(type)||/\\.(jpe?g|png)$/i.test(name);
+ if(!isPdf&&!isImage)return file;
+ if(isPdf){
+  const bytes=await file.arrayBuffer();
+  const pdf=await PDFDocument.load(bytes);
+  const font=await pdf.embedFont(StandardFonts.HelveticaBold);
+  for(const page of pdf.getPages()){
+   const {width,height}=page.getSize();
+   const label='SCIENCE BY PRIYANSHU';
+   const size=Math.max(18,Math.min(34,width*0.055));
+   const textWidth=font.widthOfTextAtSize(label,size);
+   page.drawText(label,{x:(width-textWidth)/2,y:height*0.48,size,font,color:rgb(0.45,0.48,0.52),opacity:0.18,rotate:degrees(-32)});
+   page.drawText('Bihar Board Learning Platform',{x:24,y:16,size:8,font,color:rgb(0.45,0.48,0.52),opacity:0.55});
+  }
+  const output=await pdf.save();
+  return new File([output],name,{type:'application/pdf',lastModified:Date.now()});
+ }
+ const bitmap=await createImageBitmap(file);
+ const canvas=document.createElement('canvas');
+ canvas.width=bitmap.width;canvas.height=bitmap.height;
+ const ctx=canvas.getContext('2d');
+ if(!ctx)throw new Error('Image watermark could not be prepared in this browser.');
+ ctx.drawImage(bitmap,0,0);
+ const label='SCIENCE BY PRIYANSHU';
+ const size=Math.max(18,Math.min(56,canvas.width*0.055));
+ ctx.save();ctx.translate(canvas.width/2,canvas.height/2);ctx.rotate(-Math.PI/6);
+ ctx.globalAlpha=0.22;ctx.fillStyle='#667085';ctx.textAlign='center';ctx.textBaseline='middle';
+ ctx.font='bold '+size+'px Arial';ctx.fillText(label,0,0);ctx.restore();
+ ctx.save();ctx.globalAlpha=0.72;ctx.fillStyle='#667085';ctx.textAlign='left';
+ ctx.font='bold '+Math.max(12,Math.min(24,canvas.width*0.025))+'px Arial';
+ ctx.fillText('Bihar Board Learning Platform',Math.max(12,canvas.width*0.025),canvas.height-Math.max(12,canvas.width*0.025));
+ ctx.restore();
+ bitmap.close();
+ const outputType=type==='image/png'?'image/png':'image/jpeg';
+ const blob=await new Promise((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(new Error('Could not export the watermarked image.')),outputType,0.94));
+ return new File([blob],name,{type:outputType,lastModified:Date.now()});
+}
+
 function App(){
  const [classroom,setClassroom]=useState(null),[analyticsMembers,setAnalyticsMembers]=useState([]),[teacherClasses,setTeacherClasses]=useState([]),[classMembers,setClassMembers]=useState([]),[classTitle,setClassTitle]=useState('My Class'),[classJoinCode,setClassJoinCode]=useState('');const [session,setSession]=useState(null),[profile,setProfile]=useState(null),[profileName,setProfileName]=useState(''),[profileClass,setProfileClass]=useState('Class 9'),[profilePhone,setProfilePhone]=useState(''),[avatarUrl,setAvatarUrl]=useState(''),[avatarFile,setAvatarFile]=useState(null),[newPassword,setNewPassword]=useState(''),[confirmPassword,setConfirmPassword]=useState(''),[view,setView]=useState('home'),[role,setRole]=useState('student'),[authMode,setAuthMode]=useState('login'),[forgotPassword,setForgotPassword]=useState(false),[recoveryMode,setRecoveryMode]=useState(false),[resetEmail,setResetEmail]=useState(''),[email,setEmail]=useState(''),[phone,setPhone]=useState('+91'),[otp,setOtp]=useState(''),[contactMethod,setContactMethod]=useState('email'),[otpPending,setOtpPending]=useState(false),[password,setPassword]=useState(''),[name,setName]=useState(''),[className,setClassName]=useState('Class 9'),[code,setCode]=useState(''),[tests,setTests]=useState([]),[attempts,setAttempts]=useState([]),[reportError,setReportError]=useState(''),[selectedReportTest,setSelectedReportTest]=useState(null),[selectedPerformanceTest,setSelectedPerformanceTest]=useState(null),[classPerformance,setClassPerformance]=useState([]),[performanceError,setPerformanceError]=useState(''),[selectedReportAttempt,setSelectedReportAttempt]=useState(null),[reviewRows,setReviewRows]=useState([]),[questionAnalysis,setQuestionAnalysis]=useState([]),[reviewLoading,setReviewLoading]=useState(false),[explanationRows,setExplanationRows]=useState([]),[selectedExplanationTest,setSelectedExplanationTest]=useState(null),[activeTest,setActiveTest]=useState(null),[pendingTest,setPendingTest]=useState(null),[examLanguage,setExamLanguage]=useState('hi'),[answers,setAnswers]=useState({}),[remaining,setRemaining]=useState(0),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[pdfFile,setPdfFile]=useState(null),[answerKeyPdfFile,setAnswerKeyPdfFile]=useState(null),[answerKeyMap,setAnswerKeyMap]=useState({}),[draft,setDraft]=useState({title:'',class_name:'Class 9',subject:'Science',class_id:'',chapter:'',duration_minutes:30,positive_marks:1,negative_marks:0,max_attempts:3,access_code:'',scheduled_at:''}),[questions,setQuestions]=useState([]),[leaders,setLeaders]=useState([]),[notifications,setNotifications]=useState([]),[materials,setMaterials]=useState([]),[bankRows,setBankRows]=useState([]),[bankClass,setBankClass]=useState('Class 9'),[bankSubject,setBankSubject]=useState('Science'),[bankChapter,setBankChapter]=useState(''),[bankPrompt,setBankPrompt]=useState(''),[bankOptions,setBankOptions]=useState(['','','','']),[bankCorrect,setBankCorrect]=useState(0),[bankExplanation,setBankExplanation]=useState(''),[bankDifficulty,setBankDifficulty]=useState('Medium'),[practiceRows,setPracticeRows]=useState([]),[practiceIndex,setPracticeIndex]=useState(0),[practiceFeedback,setPracticeFeedback]=useState(null),[practiceScore,setPracticeScore]=useState(0),[practiceAnswered,setPracticeAnswered]=useState(0),[practiceLoading,setPracticeLoading]=useState(false),[dailyRows,setDailyRows]=useState([]),[dailyIndex,setDailyIndex]=useState(0),[dailyFeedback,setDailyFeedback]=useState(null),[dailyStats,setDailyStats]=useState(null),[dailySubject,setDailySubject]=useState('Science'),[dailyLockedSubject,setDailyLockedSubject]=useState(null),[dailyLoading,setDailyLoading]=useState(false),[materialTitle,setMaterialTitle]=useState(''),[materialDescription,setMaterialDescription]=useState(''),[materialClass,setMaterialClass]=useState('Class 9'),[materialSubject,setMaterialSubject]=useState('Science'),[materialCategory,setMaterialCategory]=useState('Notes'),[materialChapter,setMaterialChapter]=useState(''),[materialFile,setMaterialFile]=useState(null),[materialFilter,setMaterialFilter]=useState('All'),[materialSearch,setMaterialSearch]=useState(''),[materialChapterFilter,setMaterialChapterFilter]=useState('All'),[syllabusProgress,setSyllabusProgress]=useState([]),[syllabusSaving,setSyllabusSaving]=useState(false),[selectedTestClass,setSelectedTestClass]=useState('Class 9'),[selectedTestSubject,setSelectedTestSubject]=useState('Science'),[q,setQ]=useState({prompt:'',options:['','','',''],correct_index:0,explanation:'',time_limit_seconds:20}),[currentQuestionIndex,setCurrentQuestionIndex]=useState(0),[questionRemaining,setQuestionRemaining]=useState(20),[questionFeedback,setQuestionFeedback]=useState(null),[questionLocked,setQuestionLocked]=useState(false),questionBusyRef=useRef(false);
  const configured=!!db;
@@ -207,7 +251,7 @@ async function loadData({quiet=false}={}){if(!db||!session)return;const [t,a,l]=
  function nextDailyQuestion(){setDailyFeedback(null);setDailyIndex(i=>{let next=i+1;while(next<dailyRows.length&&dailyRows[next].is_answered)next++;return next})}
  async function loadMaterials({quiet=false}={}){if(!db||!session)return;const {data,error}=await db.from('study_materials').select('*').order('created_at',{ascending:false});if(error){if(!quiet)notify('Study materials could not be loaded: '+error.message);return}setMaterials(data||[])}
  useEffect(()=>{if(session&&profile&&view==='study-material')loadMaterials({quiet:true})},[view,session,profile?.id]);
- async function uploadStudyMaterial(e){e.preventDefault();if(profile?.role!=='teacher')return notify('Only teachers can upload study material.');if(!materialTitle.trim()||!materialFile)return notify('Enter a title and choose a file.');if(materialFile.size>25*1024*1024)return notify('File size must be 25 MB or less.');const safeName=materialFile.name.replace(/[^a-zA-Z0-9._-]/g,'_').slice(-100);const path=session.user.id+'/'+Date.now()+'-'+safeName;setBusy(true);const uploaded=await db.storage.from('study-materials').upload(path,materialFile,{contentType:materialFile.type||'application/octet-stream',upsert:false});if(uploaded.error){setBusy(false);return notify('File upload failed: '+uploaded.error.message)}const {data,error}=await db.from('study_materials').insert({title:materialTitle.trim(),description:materialDescription.trim()||null,class_name:materialClass,subject:materialSubject,category:materialCategory,chapter:materialChapter||null,file_path:path,file_name:materialFile.name,file_size:materialFile.size,created_by:session.user.id}).select().single();if(error){await db.storage.from('study-materials').remove([path]);setBusy(false);return notify('Material details could not be saved: '+error.message)}setMaterials(prev=>[data,...prev]);setMaterialTitle('');setMaterialDescription('');setMaterialChapter('');setMaterialFile(null);const picker=document.getElementById('study-material-file');if(picker)picker.value='';setBusy(false);notify('Study material uploaded successfully.')}
+ async function uploadStudyMaterial(e){e.preventDefault();if(profile?.role!=='teacher')return notify('Only teachers can upload study material.');if(!materialTitle.trim()||!materialFile)return notify('Enter a title and choose a file.');if(materialFile.size>25*1024*1024)return notify('File size must be 25 MB or less.');setBusy(true);let processedFile;try{processedFile=await addStudyMaterialWatermark(materialFile)}catch(err){setBusy(false);return notify('Watermark could not be applied: '+(err.message||'Please try another file.'))}const safeName=processedFile.name.replace(/[^a-zA-Z0-9._-]/g,'_').slice(-100);const path=session.user.id+'/'+Date.now()+'-'+safeName;const uploaded=await db.storage.from('study-materials').upload(path,processedFile,{contentType:processedFile.type||'application/octet-stream',upsert:false});if(uploaded.error){setBusy(false);return notify('File upload failed: '+uploaded.error.message)}const {data,error}=await db.from('study_materials').insert({title:materialTitle.trim(),description:materialDescription.trim()||null,class_name:materialClass,subject:materialSubject,category:materialCategory,chapter:materialChapter||null,file_path:path,file_name:materialFile.name,file_size:processedFile.size,created_by:session.user.id}).select().single();if(error){await db.storage.from('study-materials').remove([path]);setBusy(false);return notify('Material details could not be saved: '+error.message)}setMaterials(prev=>[data,...prev]);setMaterialTitle('');setMaterialDescription('');setMaterialChapter('');setMaterialFile(null);const picker=document.getElementById('study-material-file');if(picker)picker.value='';setBusy(false);notify('Study material uploaded successfully. PDF/image watermark applied automatically; Office documents are stored as uploaded.')}
  async function openStudyMaterial(item){const {data,error}=await db.storage.from('study-materials').createSignedUrl(item.file_path,3600,{download:item.file_name});if(error)return notify('Could not open material: '+error.message);window.open(data.signedUrl,'_blank','noopener,noreferrer')}
  async function deleteStudyMaterial(item){if(profile?.role!=='teacher'||item.created_by!==session?.user?.id)return notify('You can delete only materials uploaded by your account.');if(!window.confirm('Delete "'+item.title+'" permanently?'))return;setBusy(true);const removed=await db.storage.from('study-materials').remove([item.file_path]);if(removed.error){setBusy(false);return notify('File could not be deleted: '+removed.error.message)}const {error}=await db.from('study_materials').delete().eq('id',item.id).eq('created_by',session.user.id);setBusy(false);if(error)return notify('Material record could not be deleted: '+error.message);setMaterials(prev=>prev.filter(x=>x.id!==item.id));notify('Study material deleted.')}
  function openTestReport(test){setSelectedReportTest(test);setReportError('');setView('test-report')}
