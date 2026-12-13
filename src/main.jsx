@@ -404,12 +404,19 @@ async function loadData({quiet=false}={}){if(!db||!session)return;const [t,a,l]=
    time_limit_seconds:Math.min(600,Math.max(5,Number(x.time_limit_seconds)||20)),
    question_order:i+1
   }));
-  const ins=await db.from('test_questions').insert(rows);
+  let ins=await db.from('test_questions').insert(rows);
   if(ins.error){
+   // Retry rows one-by-one only for diagnosis so the exact failing question is identified.
+   let failedIndex=-1, diagnosticError=ins.error;
+   for(let i=0;i<rows.length;i++){
+    const probe=await db.from('test_questions').insert(rows[i]);
+    if(probe.error){failedIndex=i;diagnosticError=probe.error;break;}
+   }
    const cleanup=await db.from('tests').delete().eq('id',data.id).eq('teacher_id',session.user.id);
    setBusy(false);
-   if(cleanup.error)return notify('Questions save nahi hue: '+ins.error.message+' | Adhura test automatic delete nahi ho saka. Dashboard se is test ko manually delete karein.');
-   return notify('Questions save nahi hue, isliye adhura test automatic delete kar diya gaya. Text ko Unicode-safe karke dobara publish karein. Error: '+ins.error.message);
+   const detail=[diagnosticError.message,diagnosticError.details,diagnosticError.hint,diagnosticError.code].filter(Boolean).join(' | ');
+   if(cleanup.error)return notify('Questions save nahi hue. '+(failedIndex>=0?'Problem question number '+(failedIndex+1)+'. ':'')+detail+' | Adhura test automatic delete nahi ho saka; dashboard se manually delete karein.');
+   return notify('Question number '+(failedIndex>=0?failedIndex+1:'unknown')+' save nahi ho raha. Adhura test delete kar diya. Error detail: '+detail);
   }
   setBusy(false);
   setQuestions([]);
