@@ -401,3 +401,35 @@ input:focus,select:focus,textarea:focus{border-color:#4389cc;box-shadow:0 0 0 4p
 .notification-copy small{font-size:11px;color:#77869a;margin-top:4px;line-height:1.5}
 .notification-dot{width:8px;height:8px;border-radius:50%;background:#2876c7;margin:7px 5px 0}
 @media(max-width:520px){.notification-actions{width:100%}.notification-actions button{flex:1}.notification-row{padding:13px 2px}}
+
+
+/* Fix study-material rows on narrow screens */
+@media(max-width:680px){
+  .result-row:has(.test-info){
+    display:flex;
+    align-items:flex-start;
+    flex-wrap:wrap;
+    gap:10px;
+    min-width:0;
+  }
+  .result-row:has(.test-info) .test-info{
+    flex:1 1 calc(100% - 52px);
+    min-width:0;
+    overflow-wrap:break-word;
+    word-break:normal;
+  }
+  .result-row:has(.test-info) .test-info b,
+  .result-row:has(.test-info) .test-info small{
+    overflow-wrap:anywhere;
+    word-break:normal;
+    line-height:1.45;
+  }
+  .result-row:has(.test-info) .test-actions{
+    flex:1 1 100%;
+    width:100%;
+    min-width:0;
+    padding-left:43px;
+    display:flex;
+    flex-wrap:wrap;
+  }
+}
