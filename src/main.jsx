@@ -88,7 +88,7 @@ function parseMcqDocument(rawText){
  if(starts.length){
   for(let i=0;i<starts.length;i++){const a=starts[i],b=starts[i+1];blocks.push({number:a.number,text:questionText.slice(a.end,b?b.start:questionText.length).replace(/^[\s:;,.|]+/,'').trim()});}
  }else{
-  const numbered=/^\s*(?:(?:Q(?:uestion)?|प्रश्न)\s*)?[\[(]?\s*(\d{1,3})\s*[\])]?\\s*(?:[.)\-:：]\s*|\s+)(.*)$/i;
+  const numbered=/^\s*(?:(?:Q(?:uestion)?|प्रश्न)\s*)?[\[(]?\s*(\d{1,3})\s*[\])]?\s*(?:[.)\-:：]\s*|\s+)(.*)$/i;
   let current=null;
   for(const line of questionText.split(/\n+/).map(x=>x.trim()).filter(Boolean)){
    const qm=line.match(numbered);
