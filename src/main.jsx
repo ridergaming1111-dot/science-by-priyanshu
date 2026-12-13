@@ -262,28 +262,42 @@ async function loadData({quiet=false}={}){if(!db||!session)return;const [t,a,l]=
   if(!items?.length)return notify('No old materials need watermarking.');
   const supported=items.filter(x=>/\\.(pdf|jpe?g|png)$/i.test(x.file_name||''));
   const unsupported=items.filter(x=>! /\\.(pdf|jpe?g|png)$/i.test(x.file_name||''));
-  setBusy(true);let done=0,failed=0,skipped=unsupported.length;
-  for(const item of unsupported){const {error:skipError}=await db.from('study_materials').update({watermark_status:'not_supported'}).eq('id',item.id).eq('created_by',session.user.id);if(skipError)failed++;}
+  setBusy(true);let done=0,failed=0,skipped=unsupported.length;const failureDetails=[];
+  for(const item of unsupported){const {error:skipError}=await db.from('study_materials').update({watermark_status:'not_supported'}).eq('id',item.id).eq('created_by',session.user.id);if(skipError){failed++;failureDetails.push(item.file_name+': status update failed - '+skipError.message);}}
   for(let i=0;i<supported.length;i++){
-   const item=supported[i];setWatermarkProgress('Backing up and watermarking '+(i+1)+' of '+supported.length+': '+item.file_name);
-   const {error:lockError}=await db.from('study_materials').update({watermark_status:'processing'}).eq('id',item.id).eq('created_by',session.user.id);if(lockError){failed++;continue}
-   const {data:blob,error:downloadError}=await db.storage.from('study-materials').download(item.file_path);
-   if(downloadError||!blob){await db.from('study_materials').update({watermark_status:'failed'}).eq('id',item.id).eq('created_by',session.user.id);failed++;continue}
+   const item=supported[i];let stage='locking record';setWatermarkProgress('Backing up and watermarking '+(i+1)+' of '+supported.length+': '+item.file_name);
    try{
+    const {error:lockError}=await db.from('study_materials').update({watermark_status:'processing'}).eq('id',item.id).eq('created_by',session.user.id);
+    if(lockError)throw new Error('Could not mark file as processing: '+lockError.message);
+    stage='downloading original';
+    const {data:blob,error:downloadError}=await db.storage.from('study-materials').download(item.file_path);
+    if(downloadError||!blob)throw new Error('Download failed: '+(downloadError?.message||'No file data returned.'));
+    stage='adding watermark';
     const type=/\\.pdf$/i.test(item.file_name)?'application/pdf':/\\.png$/i.test(item.file_name)?'image/png':'image/jpeg';
     const original=new File([blob],item.file_name,{type});
     const processed=await addStudyMaterialWatermark(original);
+    stage='saving original backup';
     const backupPath=session.user.id+'/__watermark_backups/'+item.id+'/'+Date.now()+'-'+item.file_name+'.original';
     const {error:backupError}=await db.storage.from('study-materials').upload(backupPath,blob,{contentType:type,upsert:false});
-    if(backupError){await db.from('study_materials').update({watermark_status:'failed'}).eq('id',item.id).eq('created_by',session.user.id);failed++;continue}
+    if(backupError)throw new Error('Backup upload failed: '+backupError.message);
+    stage='recording backup location';
     const {error:recordBackupError}=await db.from('study_materials').update({watermark_backup_path:backupPath}).eq('id',item.id).eq('created_by',session.user.id);
-    if(recordBackupError){await db.storage.from('study-materials').remove([backupPath]);await db.from('study_materials').update({watermark_status:'failed'}).eq('id',item.id).eq('created_by',session.user.id);failed++;continue}
+    if(recordBackupError){await db.storage.from('study-materials').remove([backupPath]);throw new Error('Could not save backup record: '+recordBackupError.message);}
+    stage='replacing file with watermarked copy';
     const {error:uploadError}=await db.storage.from('study-materials').upload(item.file_path,processed,{contentType:type,upsert:true});
-    if(uploadError){await db.from('study_materials').update({watermark_status:'failed'}).eq('id',item.id).eq('created_by',session.user.id);failed++;continue}
-    const {error:updateError}=await db.from('study_materials').update({watermark_status:'done',file_size:processed.size}).eq('id',item.id).eq('created_by',session.user.id);if(updateError){failed++;continue}done++;
-   }catch(err){await db.from('study_materials').update({watermark_status:'failed'}).eq('id',item.id).eq('created_by',session.user.id);failed++;}
+    if(uploadError)throw new Error('Watermarked file upload failed: '+uploadError.message);
+    stage='updating completion status';
+    const {error:updateError}=await db.from('study_materials').update({watermark_status:'done',file_size:processed.size}).eq('id',item.id).eq('created_by',session.user.id);
+    if(updateError)throw new Error('Watermark saved, but status update failed: '+updateError.message);
+    done++;
+   }catch(err){
+    await db.from('study_materials').update({watermark_status:'failed'}).eq('id',item.id).eq('created_by',session.user.id);
+    failed++;failureDetails.push(item.file_name+' ['+stage+']: '+(err?.message||String(err)));
+   }
   }
-  setWatermarkProgress('');setBusy(false);await loadMaterials({quiet:true});notify('Old material watermarking finished. Backups saved: '+done+'; skipped (Office/other): '+skipped+'; failed: '+failed+'.');
+  setWatermarkProgress('');setBusy(false);await loadMaterials({quiet:true});
+  const detailText=failureDetails.length?' Details: '+failureDetails.join(' | ').slice(0,900):'';
+  notify('Old material watermarking finished. Backups saved: '+done+'; skipped (Office/other): '+skipped+'; failed: '+failed+'.'+detailText);
  }
  async function restoreOriginalMaterial(item){
   if(profile?.role!=='teacher'||item.created_by!==session?.user?.id)return notify('Only the uploading teacher can restore this file.');
