@@ -117,26 +117,33 @@ function parseMcqDocument(rawText){
  return {questions:parsed,answerMap,answerSectionFound:answerHeading>=0};
 }
 async function translateToEnglish(value){
- const textValue=String(value||'').trim();if(!textValue)return textValue;
+ const textValue=String(value??'').trim();if(!textValue)return textValue;
  const hasHindi=value=>/[\u0900-\u097F]/.test(value);
  let lastError=null;
  for(const source of ['auto','hi']){
+  const endpoint='https://translate.googleapis.com/translate_a/single?client=gtx&sl='+source+'&tl=en&dt=t&q='+encodeURIComponent(textValue);
+  const controller=new AbortController();
+  const timeoutId=window.setTimeout(()=>controller.abort(),12000);
   try{
-   const endpoint='https://translate.googleapis.com/translate_a/single?client=gtx&sl='+source+'&tl=en&dt=t&q='+encodeURIComponent(textValue);
-   const response=await fetch(endpoint);if(!response.ok)throw new Error('English translation service is temporarily unavailable.');
-   const data=await response.json();const translated=(data?.[0]||[]).map(part=>part?.[0]||'').join('').trim();
+   const response=await fetch(endpoint,{signal:controller.signal});
+   if(!response.ok)throw new Error('English translation service is temporarily unavailable. Please try again.');
+   const data=await response.json();
+   const translated=(data?.[0]||[]).map(part=>part?.[0]||'').join('').trim();
    if(!translated)throw new Error('Could not translate one of the questions.');
    if(hasHindi(translated))throw new Error('English translation was incomplete. Please try again.');
    return translated;
-  }catch(error){lastError=error}
+  }catch(error){
+   lastError=error?.name==='AbortError'?new Error('Translation took too long. Please check your internet and try again.'):error;
+  }finally{window.clearTimeout(timeoutId)}
  }
  throw lastError||new Error('English translation failed. Please try again.');
 }
 async function translateQuestionsToEnglish(items){
  const translated=[];
  for(const item of items){
-  const [prompt,...options]=await Promise.all([item.prompt,...(item.options||[])].map(translateToEnglish));
-  translated.push({...item,prompt,options});
+  const fields=[item.prompt,...(item.options||[]),item.explanation||''];
+  const values=await Promise.all(fields.map(translateToEnglish));
+  translated.push({...item,prompt:values[0],options:values.slice(1,1+(item.options||[]).length),explanation:values[values.length-1]});
  }
  return translated;
 }
@@ -319,7 +326,7 @@ async function loadData({quiet=false}={}){if(!db||!session)return;const [t,a,l]=
  async function deleteStudyMaterial(item){if(profile?.role!=='teacher'||item.created_by!==session?.user?.id)return notify('You can delete only materials uploaded by your account.');if(!window.confirm('Delete "'+item.title+'" permanently?'))return;setBusy(true);const removed=await db.storage.from('study-materials').remove([item.file_path]);if(removed.error){setBusy(false);return notify('File could not be deleted: '+removed.error.message)}const {error}=await db.from('study_materials').delete().eq('id',item.id).eq('created_by',session.user.id);setBusy(false);if(error)return notify('Material record could not be deleted: '+error.message);setMaterials(prev=>prev.filter(x=>x.id!==item.id));notify('Study material deleted.')}
  function openTestReport(test){setSelectedReportTest(test);setReportError('');setView('test-report')}
  async function openClassPerformance(test){setSelectedPerformanceTest(test);setClassPerformance([]);setPerformanceError('');setView('class-performance');const {data,error}=await db.rpc('get_class_test_performance',{p_test_id:test.id});if(error){setPerformanceError(error.message);return}setClassPerformance(data||[])}
- async function openAnswerExplanations(test){setSelectedExplanationTest(test);setExplanationRows([]);setView('answer-explanation');const {data,error}=await db.rpc('get_test_answer_explanations',{p_test_id:test.id});if(error){setView('results');notify(error.message||'Answer explanations are not available yet.');return}setExplanationRows(data||[])}
+ async function openAnswerExplanations(test){setSelectedExplanationTest(test);setExplanationRows([]);setView('answer-explanation');const {data,error}=await db.rpc('get_test_answer_explanations',{p_test_id:test.id});if(error){setView('results');notify(error.message||'Answer explanations are not available yet.');return}let rows=data||[];if(examLanguage==='en'&&rows.length){try{rows=await Promise.all(rows.map(async item=>{const fields=[item.prompt,...(item.options||[]),item.explanation||''];const values=await Promise.all(fields.map(translateToEnglish));return {...item,prompt:values[0],options:values.slice(1,1+(item.options||[]).length),explanation:values[values.length-1]}}))}catch(err){setView('answer-explanation');setExplanationRows(data||[]);notify((err.message||'Explanation translation failed')+' Original explanations are shown in Hindi.');return}}setExplanationRows(rows)}
   async function openAttemptReview(attempt){setSelectedReportAttempt(attempt);setReviewLoading(true);setReviewRows([]);setQuestionAnalysis([]);setView('attempt-detail');const [review,analysis]=await Promise.all([db.rpc('get_teacher_attempt_review',{p_attempt_id:attempt.id}),db.rpc('get_teacher_question_analysis',{p_test_id:attempt.test_id})]);setReviewLoading(false);if(review.error||analysis.error){notify('Answer sheet could not be loaded: '+(review.error?.message||analysis.error?.message));return}setReviewRows(review.data||[]);setQuestionAnalysis(analysis.data||[])}
  async function notify(s){setNotice(s);setTimeout(()=>setNotice(''),5000)}
  async function sendPasswordReset(e){e.preventDefault();if(!db)return notify('Connect Supabase first.');if(!resetEmail.trim())return notify('Enter your registered email address.');setBusy(true);const {error}=await db.auth.resetPasswordForEmail(resetEmail.trim(),{redirectTo:'https://science-by-priyanshu.vercel.app/'});setBusy(false);if(error)return notify(error.message);notify('Password reset link sent. Check your inbox and spam folder.')}
