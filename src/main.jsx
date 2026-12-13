@@ -359,7 +359,65 @@ async function loadData({quiet=false}={}){if(!db||!session)return;const [t,a,l]=
   if(activeTest?.id===test.id){setActiveTest(null);setView('dashboard');}
   notify('Test deleted successfully.');
  }
- async function publishTest(){if(draft.scheduled_at&&new Date(draft.scheduled_at).getTime()<=Date.now())return notify('Scheduled start time must be in the future.');if(questions.some(x=>!x.answer_found))return notify('Please verify/select the correct option for every question before publishing.');if(!draft.title||!draft.chapter||!questions.length)return notify('Add a title, chapter and at least one question.');if(!draft.class_id)return notify('Please select the classroom for this test.');setBusy(true);let {data,error}=await db.from('tests').insert({...draft,max_attempts:Math.min(10,Math.max(1,Number(draft.max_attempts)||3)),class_id:draft.class_id||null,subject:draft.subject||'Science',access_code:draft.access_code.trim()||null,scheduled_at:draft.scheduled_at?new Date(draft.scheduled_at).toISOString():null,teacher_id:session.user.id,status:'published'}).select().single();if(error){setBusy(false);return notify(error.message)}let rows=questions.map((x,i)=>({test_id:data.id,prompt:x.prompt,options:x.options,correct_index:x.correct_index,explanation:String(x.explanation||'').trim()||null,time_limit_seconds:Math.min(600,Math.max(5,Number(x.time_limit_seconds)||20)),question_order:i+1}));let ins=await db.from('test_questions').insert(rows);setBusy(false);if(ins.error)return notify(ins.error.message);setQuestions([]);setDraft({...draft,title:'',chapter:'',class_id:'',access_code:'',scheduled_at:''});notify(draft.scheduled_at?'Test scheduled successfully. It will become available automatically at the selected time.':'Test published. Share its test code with students.');loadData();setView('dashboard')}
+ async function publishTest(){
+  if(draft.scheduled_at&&new Date(draft.scheduled_at).getTime()<=Date.now())return notify('Scheduled start time must be in the future.');
+  if(questions.some(x=>!x.answer_found))return notify('Please verify/select the correct option for every question before publishing.');
+  if(!draft.title||!draft.chapter||!questions.length)return notify('Add a title, chapter and at least one question.');
+  if(!draft.class_id)return notify('Please select the classroom for this test.');
+  // PostgreSQL JSONB cannot store U+0000 and rejects unpaired UTF-16 surrogates.
+  // Keep valid Hindi, scientific symbols and other Unicode intact.
+  const cleanDbText=value=>{
+   const input=String(value??'').replace(/\\u0000/g,'');
+   let output='';
+   for(let i=0;i<input.length;i++){
+    const code=input.charCodeAt(i);
+    if(code>=0xD800&&code<=0xDBFF){
+     const next=input.charCodeAt(i+1);
+     if(next>=0xDC00&&next<=0xDFFF){output+=input[i]+input[i+1];i++;}
+     else output+='\\uFFFD';
+    }else if(code>=0xDC00&&code<=0xDFFF)output+='\\uFFFD';
+    else output+=input[i];
+   }
+   return output;
+  };
+  setBusy(true);
+  const {data,error}=await db.from('tests').insert({
+   ...draft,
+   title:cleanDbText(draft.title),
+   description:draft.description?cleanDbText(draft.description):draft.description,
+   chapter:cleanDbText(draft.chapter),
+   max_attempts:Math.min(10,Math.max(1,Number(draft.max_attempts)||3)),
+   class_id:draft.class_id||null,
+   subject:cleanDbText(draft.subject||'Science'),
+   access_code:draft.access_code.trim()||null,
+   scheduled_at:draft.scheduled_at?new Date(draft.scheduled_at).toISOString():null,
+   teacher_id:session.user.id,
+   status:'published'
+  }).select().single();
+  if(error){setBusy(false);return notify(error.message);}
+  const rows=questions.map((x,i)=>({
+   test_id:data.id,
+   prompt:cleanDbText(x.prompt),
+   options:(Array.isArray(x.options)?x.options:[]).map(cleanDbText),
+   correct_index:x.correct_index,
+   explanation:String(x.explanation||'').trim()?cleanDbText(String(x.explanation).trim()):null,
+   time_limit_seconds:Math.min(600,Math.max(5,Number(x.time_limit_seconds)||20)),
+   question_order:i+1
+  }));
+  const ins=await db.from('test_questions').insert(rows);
+  if(ins.error){
+   const cleanup=await db.from('tests').delete().eq('id',data.id).eq('teacher_id',session.user.id);
+   setBusy(false);
+   if(cleanup.error)return notify('Questions save nahi hue: '+ins.error.message+' | Adhura test automatic delete nahi ho saka. Dashboard se is test ko manually delete karein.');
+   return notify('Questions save nahi hue, isliye adhura test automatic delete kar diya gaya. Text ko Unicode-safe karke dobara publish karein. Error: '+ins.error.message);
+  }
+  setBusy(false);
+  setQuestions([]);
+  setDraft({...draft,title:'',chapter:'',class_id:'',access_code:'',scheduled_at:''});
+  notify(draft.scheduled_at?'Test scheduled successfully. It will become available automatically at the selected time.':'Test published. Share its test code with students.');
+  loadData();
+  setView('dashboard');
+ }
  async function addQuestion(){if(!q.prompt.trim()||q.options.some(x=>!x.trim()))return notify('Complete the question and all four options.');setQuestions([...questions,{...q,options:[...q.options]}]);setQ({prompt:'',options:['','','',''],correct_index:0,explanation:'',time_limit_seconds:20})}
  async function uploadPdf(file){setPdfFile(file);if(!file)return;setBusy(true);try{const {text,pages}=await readPdfText(file);if(!text.trim())throw new Error('इस PDF में selectable text नहीं मिला। यह scanned/image PDF हो सकती है; इसके लिए OCR चाहिए।');const result=parseMcqDocument(text);if(!result.questions.length){notify(`PDF के ${pages} पेज पढ़े गए, लेकिन MCQ format पहचान में नहीं आया। PDF का text नीचे उपलब्ध है; कृपया original PDF साझा करें ताकि उसका format parser में जोड़ा जा सके।`);return}setQuestions(prev=>[...prev,...result.questions.map((item,index)=>({...item,explanation:'',time_limit_seconds:20,ai_generated:false}))]);setAnswerKeyMap(prev=>({...prev,...result.answerMap}));notify(`${result.questions.length} MCQ मिले। ${result.questions.filter(q=>q.answer_found).length} उत्तर answer key से match हुए। बाकी उत्तर Preview में verify करें।`)}catch(err){notify('PDF पढ़ने में समस्या: '+(err.message||'कृपया दूसरी PDF आज़माएँ।'))}finally{setBusy(false)}}
  async function uploadAnswerKeyPdf(file){setAnswerKeyPdfFile(file);if(!file)return;setBusy(true);try{const {text,pages}=await readPdfText(file);const parsed=parseAnswerKey(text);const count=Object.keys(parsed).length;setAnswerKeyMap(prev=>({...prev,...parsed}));setQuestions(prev=>prev.map(item=>({...item,correct_index:parsed[item.source_number]??item.correct_index,answer_found:Object.prototype.hasOwnProperty.call(parsed,item.source_number)||item.answer_found})));notify(`Answer key read: ${pages} pages, ${count} answers detected and matched where question numbers agree.`);if(!count)notify('Answer key read, but no answers like 1-A, 2-B, 3-C were detected.')}catch(err){notify('Could not read answer key PDF: '+(err.message||'Please try another PDF.'))}finally{setBusy(false)}}
