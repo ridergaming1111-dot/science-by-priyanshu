@@ -367,7 +367,7 @@ async function loadData({quiet=false}={}){if(!db||!session)return;const [t,a,l]=
   // PostgreSQL JSONB cannot store U+0000 and rejects unpaired UTF-16 surrogates.
   // Keep valid Hindi, scientific symbols and other Unicode intact.
   const cleanDbText=value=>{
-   const input=String(value??'').replace(/\\u0000/g,'');
+   const input=String(value??'').replace(/\\u0000/g,'').replace(/\u0000/g,'');
    let output='';
    for(let i=0;i<input.length;i++){
     const code=input.charCodeAt(i);
