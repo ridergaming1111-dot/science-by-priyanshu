@@ -260,8 +260,8 @@ async function loadData({quiet=false}={}){if(!db||!session)return;const [t,a,l]=
   const {data:items,error}=await materialsQuery.order('created_at',{ascending:true});
   if(error)return notify('Could not load old materials: '+error.message);
   if(!items?.length)return notify('No old materials need watermarking.');
-  const supported=items.filter(x=>/\\.(pdf|jpe?g|png)$/i.test(x.file_name||''));
-  const unsupported=items.filter(x=>! /\\.(pdf|jpe?g|png)$/i.test(x.file_name||''));
+  const supported=items.filter(x=>/\.(pdf|jpe?g|png)$/i.test(x.file_name||''));
+  const unsupported=items.filter(x=>! /\.(pdf|jpe?g|png)$/i.test(x.file_name||''));
   setBusy(true);let done=0,failed=0,skipped=unsupported.length;const failureDetails=[];
   for(const item of unsupported){const {error:skipError}=await db.from('study_materials').update({watermark_status:'not_supported'}).eq('id',item.id).eq('created_by',session.user.id);if(skipError){failed++;failureDetails.push(item.file_name+': status update failed - '+skipError.message);}}
   for(let i=0;i<supported.length;i++){
@@ -273,7 +273,7 @@ async function loadData({quiet=false}={}){if(!db||!session)return;const [t,a,l]=
     const {data:blob,error:downloadError}=await db.storage.from('study-materials').download(item.file_path);
     if(downloadError||!blob)throw new Error('Download failed: '+(downloadError?.message||'No file data returned.'));
     stage='adding watermark';
-    const type=/\\.pdf$/i.test(item.file_name)?'application/pdf':/\\.png$/i.test(item.file_name)?'image/png':'image/jpeg';
+    const type=/\.pdf$/i.test(item.file_name)?'application/pdf':/\.png$/i.test(item.file_name)?'image/png':'image/jpeg';
     const original=new File([blob],item.file_name,{type});
     const processed=await addStudyMaterialWatermark(original);
     stage='saving original backup';
@@ -307,7 +307,7 @@ async function loadData({quiet=false}={}){if(!db||!session)return;const [t,a,l]=
   setBusy(true);
   const {data:original,error:downloadError}=await db.storage.from('study-materials').download(item.watermark_backup_path);
   if(downloadError||!original){setBusy(false);return notify('Original backup could not be downloaded: '+(downloadError?.message||'File not found.'))}
-  const type=/\\.pdf$/i.test(item.file_name)?'application/pdf':/\\.png$/i.test(item.file_name)?'image/png':'image/jpeg';
+  const type=/\.pdf$/i.test(item.file_name)?'application/pdf':/\.png$/i.test(item.file_name)?'image/png':'image/jpeg';
   const {error:restoreError}=await db.storage.from('study-materials').upload(item.file_path,original,{contentType:type,upsert:true});
   if(restoreError){setBusy(false);return notify('Original file could not be restored: '+restoreError.message)}
   const {error:updateError}=await db.from('study_materials').update({watermark_status:'pending',file_size:original.size}).eq('id',item.id).eq('created_by',session.user.id);
