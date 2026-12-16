@@ -126,49 +126,37 @@ function parseMcqDocument(rawText){
 }
 
 
+async function requestTranslation(value,target){
+ const textValue=String(value??'').trim();if(!textValue)return textValue;
+ const sessionResult=await db.auth.getSession();
+ const token=sessionResult?.data?.session?.access_token;
+ if(!token)throw new Error('Please sign in again to use translation.');
+ const controller=new AbortController();
+ const timeoutId=window.setTimeout(()=>controller.abort(),20000);
+ try{
+  const response=await fetch('/api/translate',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({text:textValue,target}),signal:controller.signal});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(data.error||'Translation service is temporarily unavailable.');
+  if(!data.translated)throw new Error('No translation was returned.');
+  return data.translated;
+ }catch(error){
+  if(error?.name==='AbortError')throw new Error('Translation took too long. Please try again.');
+  throw error;
+ }finally{window.clearTimeout(timeoutId)}
+}
 async function translateToEnglish(value){
  const textValue=String(value??'').trim();if(!textValue)return textValue;
- const hasHindi=value=>/[\u0900-\u097F]/.test(value);
- let lastError=null;
- for(const source of ['auto','hi']){
-  const endpoint='https://translate.googleapis.com/translate_a/single?client=gtx&sl='+source+'&tl=en&dt=t&q='+encodeURIComponent(textValue);
-  const controller=new AbortController();
-  const timeoutId=window.setTimeout(()=>controller.abort(),12000);
-  try{
-   const response=await fetch(endpoint,{signal:controller.signal});
-   if(!response.ok)throw new Error('English translation service is temporarily unavailable. Please try again.');
-   const data=await response.json();
-   const translated=(data?.[0]||[]).map(part=>part?.[0]||'').join('').trim();
-   if(!translated)throw new Error('Could not translate one of the questions.');
-   if(hasHindi(translated))throw new Error('English translation was incomplete. Please try again.');
-   return translated;
-  }catch(error){
-   lastError=error?.name==='AbortError'?new Error('Translation took too long. Please check your internet and try again.'):error;
-  }finally{window.clearTimeout(timeoutId)}
- }
- throw lastError||new Error('English translation failed. Please try again.');
+ if(!/[\u0900-\u097F]/.test(textValue))return textValue;
+ const translated=await requestTranslation(textValue,'en');
+ if(/[\u0900-\u097F]/.test(translated))throw new Error('English translation was incomplete. Please try again.');
+ return translated;
 }
 async function translateToHindi(value){
  const textValue=String(value??'').trim();if(!textValue)return textValue;
  if(/[\u0900-\u097F]/.test(textValue))return textValue;
- let lastError=null;
- for(const source of ['auto','en']){
-  const endpoint='https://translate.googleapis.com/translate_a/single?client=gtx&sl='+source+'&tl=hi&dt=t&q='+encodeURIComponent(textValue);
-  const controller=new AbortController();
-  const timeoutId=window.setTimeout(()=>controller.abort(),12000);
-  try{
-   const response=await fetch(endpoint,{signal:controller.signal});
-   if(!response.ok)throw new Error('Hindi translation service is temporarily unavailable. Please try again.');
-   const data=await response.json();
-   const translated=(data?.[0]||[]).map(part=>part?.[0]||'').join('').trim();
-   if(!translated)throw new Error('Could not translate one of the questions.');
-   if(!/[\u0900-\u097F]/.test(translated))throw new Error('Hindi translation was incomplete. Please try again.');
-   return translated;
-  }catch(error){
-   lastError=error?.name==='AbortError'?new Error('Translation took too long. Please check your internet and try again.'):error;
-  }finally{window.clearTimeout(timeoutId)}
- }
- throw lastError||new Error('Hindi translation failed. Please try again.');
+ const translated=await requestTranslation(textValue,'hi');
+ if(!/[\u0900-\u097F]/.test(translated))throw new Error('Hindi translation was incomplete. Please try again.');
+ return translated;
 }
 async function translateQuestionsToHindi(items){
  const translated=[];
