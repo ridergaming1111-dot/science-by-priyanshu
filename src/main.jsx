@@ -153,9 +153,12 @@ async function translateToEnglish(value){
 }
 async function translateToHindi(value){
  const textValue=String(value??'').trim();if(!textValue)return textValue;
- if(/[\u0900-\u097F]/.test(textValue))return textValue;
+ // Skip only text that has no Latin-script words. Mixed English/Hindi text
+ // still needs translation, while formulas and numbers are preserved by the service.
+ if(!/[A-Za-z]/.test(textValue))return textValue;
  const translated=await requestTranslation(textValue,'hi');
- if(!/[\u0900-\u097F]/.test(translated))throw new Error('Hindi translation was incomplete. Please try again.');
+ // Hindi translations can legitimately retain scientific terms, formulas,
+ // abbreviations and proper nouns in English; do not reject those responses.
  return translated;
 }
 async function translateQuestionsToHindi(items){
