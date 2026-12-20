@@ -64,15 +64,16 @@ function parseNumberedExplanationSection(rawText){
 function parseMcqDocument(rawText){
  const toAscii=s=>String(s||'').replace(/[०-९]/g,c=>String('०१२३४५६७८९'.indexOf(c))).replace(/[٠-٩]/g,c=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(c)));
  const text=toAscii(String(rawText||'').normalize('NFKC').replace(/\r/g,'\n').replace(/[ \u00a0\u2007\u202f]+/g,' ').replace(/[‐-‒–—−]/g,'-').replace(/\u00ad/g,''));
+ // Remove branding/footer fragments before detecting questions and options.
  const cleanedText=text
-  .replace(/SCIENCE\\s+BY\\s+PRIYANSHU/gi,' ')
-  .replace(/BIHAR\\s+BOARD\\s+LEARNING\\s+PLATFORM/gi,' ')
-  .replace(/LEARN\\s*[|•·]\\s*PRACTICE\\s*[|•·]\\s*SUCCEED/gi,' ')
-  .replace(/पृष्ठ\\s*\\d+\\s*कथन[-–]?कारण\\s*प्रश्न\\s*\\d+\\s*[-–]\\s*\\d+\\s*के\\s*लिए\\s*विकल्प\\s*[:：]?/gi,' ')
- const lines=cleanedText.split(/\\n+/).map(x=>x.replace(/[\\t ]+/g,' ').trim()).filter(Boolean);
-  // Strip watermark/footer strings added by this platform so they never become MCQ option text.
-  .filter(x=>!/(?:SCIENCE\s+BY\s+PRIYANSHU|BIHAR\s+BOARD\s+LEARNING\s+PLATFORM|LEARN\s*[|•·]\s*PRACTICE\s*[|•·]\s*SUCCEED)/i.test(x))
-  .filter(x=>!/^प्रश्न\s*\d+\s*[-–]\s*\d+\s*के\s*लिए\s*विकल्प\s*[:：]?$/i.test(x));
+  .replace(/SCIENCE\s+BY\s+PRIYANSHU/gi,' ')
+  .replace(/BIHAR\s+BOARD\s+LEARNING\s+PLATFORM/gi,' ')
+  .replace(/LEARN\s*[|•·]\s*PRACTICE\s*[|•·]\s*SUCCEED/gi,' ')
+  .replace(/पृष्ठ\s*\d+/g,' ')
+  .replace(/कथन[-–]?कारण\s*प्रश्न\s*\d+\s*[-–]\s*\d+\s*के\s*लिए\s*विकल्प\s*[:：]?/gi,' ');
+ const lines=cleanedText.split(/\n+/).map(x=>x.replace(/[\t ]+/g,' ').trim()).filter(Boolean)
+  .filter(x=>!/^SCIENCE\s+BY\s+PRIYANSHU(?:\s*\|.*)?$/i.test(x))
+  .filter(x=>!/^BIHAR\s+BOARD\s+LEARNING\s+PLATFORM$/i.test(x));
  const answerHeading=lines.findIndex(x=>/^(?:answer\s*key|answers?\s*key|correct\s*answers?|उत्तर\s*माला|उत्तरमाला|उत्तर\s*कुंजी|उत्तर सूची|सही\s*उत्तर(?:\s*माला|\s*सूची)?)\s*:?\s*$/i.test(x));
  const explanationHeading=lines.findIndex(x=>/^(?:explanations?|solutions?|answer\s*explanations?|व्याख्या|स्पष्टीकरण|समाधान|उत्तर\s*की\s*व्याख्या)\s*:?\s*$/i.test(x));
  const sectionStarts=[answerHeading,explanationHeading].filter(x=>x>=0);
@@ -107,7 +108,7 @@ function parseMcqDocument(rawText){
  }
  const answerMap=parseAnswerKey(answerText), explanationMap=parseNumberedExplanationSection(explanationText), parsed=[];
  const labelMap={'A':0,'B':1,'C':2,'D':3,'क':0,'ख':1,'ग':2,'घ':3,'अ':0,'ब':1,'स':2,'द':3,'1':0,'2':1,'3':2,'4':3};
- const marker=/(?:^|[\\s|])(?:(?:option|विकल्प)\\s*)?(?:\\(\\s*([A-Dकखगघअबसद1-4])\\s*\\)|\\[\\s*([A-Dकखगघअबसद1-4])\\s*\\]|([A-Dकखगघअबसद])\\s*[).:：\\-]|([1-4])\\s*[).:：\\-])/gi;
+ const marker=/(?:^|\\s)(?:(?:option|विकल्प)\\s*)?(?:\\(\\s*([A-Dकखगघअबसद1-4])\\s*\\)|\\[\\s*([A-Dकखगघअबसद1-4])\\s*\\]|([A-Dकखगघअबसद])\\s*[).:：-]|([1-4])\\s*[).:：-])/gi;
  const explanationMarker=/(?:^|\s)(?:explanation|व्याख्या|स्पष्टीकरण|समाधान|कारण|हल)\s*[:：\-]\s*/i;
  const inlineAnswerMarker=/(?:correct\s*answer|answer|सही\s*उत्तर|उत्तर)\s*[:：\-]\s*[\[(]?\s*([A-Dकखगघअबसद])\s*[\])]?/i;
  for(const block of blocks){
