@@ -85,7 +85,8 @@ function parseMcqDocument(rawText){
  const explanationText=explanationHeading>=0?lines.slice(explanationHeading+1,answerHeading>explanationHeading?answerHeading:lines.length).join('\n'):'';
  const assertionEnd=[answerHeading,explanationHeading].filter(x=>x>assertionHeading&&assertionHeading>=0).sort((a,b)=>a-b)[0]??lines.length;
  const assertionText=assertionHeading>=0?lines.slice(assertionHeading+1,assertionEnd).join('\n'):'';
- const questionStart=/(\d{1,3})\s*[.)]\s*(?=[^\s])/g;
+ // Include the Hindi/English question label in the boundary so "प्रश्न" does not leak into the previous option.
+ const questionStart=/(?:प्रश्न\s*|Q(?:uestion)?\s*)?(\d{1,3})\s*[.)]\s*(?=[^\s])/gi;
  const candidates=[];let hit;
  while((hit=questionStart.exec(questionText))!==null)candidates.push({number:Number(hit[1]),start:hit.index,end:questionStart.lastIndex});
  const starts=[];let expected=1,lastBoundary=0;
@@ -129,7 +130,7 @@ function parseMcqDocument(rawText){
   for(let i=0;i<=matches.length-4;i++){if(matches.slice(i,i+4).map(x=>x.index).join(',')==='0,1,2,3'){sequenceStart=i;break;}}
   if(sequenceStart<0)continue;
   const opts=matches.slice(sequenceStart,sequenceStart+4),prompt=source.slice(0,opts[0].start).replace(/^[\s:;,.|]+|[\s:;,.|]+$/g,'').trim(),options=['','','',''];
-  for(let i=0;i<4;i++){const item=opts[i],next=opts[i+1];options[item.index]=source.slice(item.end,next?next.start:source.length).replace(/^[\s:;,.|]+|[\s;；,|]+$/g,'').trim();}
+  for(let i=0;i<4;i++){const item=opts[i],next=opts[i+1];options[item.index]=source.slice(item.end,next?next.start:source.length).replace(/^[\s:;,.|]+|[\s;；,|]+$/g,'').replace(/\s*\($/,'').trim();}
   if(!prompt||options.some(x=>!x)||new Set(options.map(x=>x.toLocaleLowerCase())).size!==4)continue;
   const hasKeyAnswer=Object.prototype.hasOwnProperty.call(answerMap,block.number),hasInlineAnswer=inlineAnswerIndex!==undefined;
   parsed.push({prompt,options,correct_index:hasKeyAnswer?answerMap[block.number]:(hasInlineAnswer?inlineAnswerIndex:0),source_number:block.number,answer_found:hasKeyAnswer||hasInlineAnswer,explanation:inlineExplanation||explanationMap[block.number]||''});
