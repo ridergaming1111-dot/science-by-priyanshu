@@ -108,7 +108,7 @@ function parseMcqDocument(rawText){
  }
  const answerMap=parseAnswerKey(answerText), explanationMap=parseNumberedExplanationSection(explanationText), parsed=[];
  const labelMap={'A':0,'B':1,'C':2,'D':3,'क':0,'ख':1,'ग':2,'घ':3,'अ':0,'ब':1,'स':2,'द':3,'1':0,'2':1,'3':2,'4':3};
- const marker=/(?:^|\\s)(?:(?:option|विकल्प)\\s*)?(?:\\(\\s*([A-Dकखगघअबसद1-4])\\s*\\)|\\[\\s*([A-Dकखगघअबसद1-4])\\s*\\]|([A-Dकखगघअबसद])\\s*[).:：-]|([1-4])\\s*[).:：-])/gi;
+ const marker=/(?:^|\s)(?:(?:option|विकल्प)\s*)?(?:\(\s*([A-Dकखगघअबसद1-4])\s*\)|\[\s*([A-Dकखगघअबसद1-4])\s*\]|([A-Dकखगघअबसद])\s*[).:：-]|([1-4])\s*[).:：-])/gi;
  const explanationMarker=/(?:^|\s)(?:explanation|व्याख्या|स्पष्टीकरण|समाधान|कारण|हल)\s*[:：\-]\s*/i;
  const inlineAnswerMarker=/(?:correct\s*answer|answer|सही\s*उत्तर|उत्तर)\s*[:：\-]\s*[\[(]?\s*([A-Dकखगघअबसद])\s*[\])]?/i;
  for(const block of blocks){
