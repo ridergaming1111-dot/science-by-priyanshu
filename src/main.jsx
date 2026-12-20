@@ -64,7 +64,12 @@ function parseNumberedExplanationSection(rawText){
 function parseMcqDocument(rawText){
  const toAscii=s=>String(s||'').replace(/[०-९]/g,c=>String('०१२३४५६७८९'.indexOf(c))).replace(/[٠-٩]/g,c=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(c)));
  const text=toAscii(String(rawText||'').normalize('NFKC').replace(/\r/g,'\n').replace(/[ \u00a0\u2007\u202f]+/g,' ').replace(/[‐-‒–—−]/g,'-').replace(/\u00ad/g,''));
- const lines=text.split(/\n+/).map(x=>x.replace(/[\t ]+/g,' ').trim()).filter(Boolean)
+ const cleanedText=text
+  .replace(/SCIENCE\\s+BY\\s+PRIYANSHU/gi,' ')
+  .replace(/BIHAR\\s+BOARD\\s+LEARNING\\s+PLATFORM/gi,' ')
+  .replace(/LEARN\\s*[|•·]\\s*PRACTICE\\s*[|•·]\\s*SUCCEED/gi,' ')
+  .replace(/पृष्ठ\\s*\\d+\\s*कथन[-–]?कारण\\s*प्रश्न\\s*\\d+\\s*[-–]\\s*\\d+\\s*के\\s*लिए\\s*विकल्प\\s*[:：]?/gi,' ')
+ const lines=cleanedText.split(/\\n+/).map(x=>x.replace(/[\\t ]+/g,' ').trim()).filter(Boolean);
   // Strip watermark/footer strings added by this platform so they never become MCQ option text.
   .filter(x=>!/(?:SCIENCE\s+BY\s+PRIYANSHU|BIHAR\s+BOARD\s+LEARNING\s+PLATFORM|LEARN\s*[|•·]\s*PRACTICE\s*[|•·]\s*SUCCEED)/i.test(x))
   .filter(x=>!/^प्रश्न\s*\d+\s*[-–]\s*\d+\s*के\s*लिए\s*विकल्प\s*[:：]?$/i.test(x));
