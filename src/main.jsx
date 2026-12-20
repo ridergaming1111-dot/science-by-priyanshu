@@ -74,14 +74,17 @@ function parseMcqDocument(rawText){
  const lines=cleanedText.split(/\n+/).map(x=>x.replace(/[\t ]+/g,' ').trim()).filter(Boolean)
   .filter(x=>!/^SCIENCE\s+BY\s+PRIYANSHU(?:\s*\|.*)?$/i.test(x))
   .filter(x=>!/^BIHAR\s+BOARD\s+LEARNING\s+PLATFORM$/i.test(x));
- const answerHeading=lines.findIndex(x=>/^(?:answer\s*key|answers?\s*key|correct\s*answers?|उत्तर\s*माला|उत्तरमाला|उत्तर\s*कुंजी|उत्तर सूची|सही\s*उत्तर(?:\s*माला|\s*सूची)?)\s*:?\s*$/i.test(x));
- const explanationHeading=lines.findIndex(x=>/^(?:explanations?|solutions?|answer\s*explanations?|व्याख्या|स्पष्टीकरण|समाधान|उत्तर\s*की\s*व्याख्या)\s*:?\s*$/i.test(x));
- const sectionStarts=[answerHeading,explanationHeading].filter(x=>x>=0);
+ const answerHeading=lines.findIndex(x=>/^(?:answer\s*key|answers?\s*key|correct\s*answers?|उत्तर\s*माला|उत्तरमाला|उत्तर\s*कुंजी|उत्तर सूची|सही\s*उत्तर(?:\s*माला|\s*सूची)?)(?:\s*\([^)]*\))?\s*:?\s*$/i.test(x));
+ const explanationHeading=lines.findIndex(x=>/^(?:explanations?|solutions?|answer\s*explanations?|व्याख्या|स्पष्टीकरण|समाधान|उत्तर\s*की\s*व्याख्या)(?:\s*\([^)]*\))?\s*:?\s*$/i.test(x));
+ const assertionHeading=lines.findIndex(x=>/^(?:कथन\s*[–-]?\s*कारण\s*प्रश्न|assertion\s*[–-]?\s*reason\s*questions?)(?:\s*\([^)]*\))?\s*:?\s*$/i.test(x));
+ const sectionStarts=[answerHeading,explanationHeading,assertionHeading].filter(x=>x>=0);
  const questionEnd=sectionStarts.length?Math.min(...sectionStarts):lines.length;
  const questionText=lines.slice(0,questionEnd).join('\n');
  const answerEnd=explanationHeading>answerHeading&&answerHeading>=0?explanationHeading:lines.length;
  const answerText=answerHeading>=0?lines.slice(answerHeading,answerEnd).join('\n'):'';
  const explanationText=explanationHeading>=0?lines.slice(explanationHeading+1,answerHeading>explanationHeading?answerHeading:lines.length).join('\n'):'';
+ const assertionEnd=[answerHeading,explanationHeading].filter(x=>x>assertionHeading&&assertionHeading>=0).sort((a,b)=>a-b)[0]??lines.length;
+ const assertionText=assertionHeading>=0?lines.slice(assertionHeading+1,assertionEnd).join('\n'):'';
  const questionStart=/(\d{1,3})\s*[.)]\s*(?=[^\s])/g;
  const candidates=[];let hit;
  while((hit=questionStart.exec(questionText))!==null)candidates.push({number:Number(hit[1]),start:hit.index,end:questionStart.lastIndex});
@@ -131,6 +134,41 @@ function parseMcqDocument(rawText){
   const hasKeyAnswer=Object.prototype.hasOwnProperty.call(answerMap,block.number),hasInlineAnswer=inlineAnswerIndex!==undefined;
   parsed.push({prompt,options,correct_index:hasKeyAnswer?answerMap[block.number]:(hasInlineAnswer?inlineAnswerIndex:0),source_number:block.number,answer_found:hasKeyAnswer||hasInlineAnswer,explanation:inlineExplanation||explanationMap[block.number]||''});
  }
+ // Assertion–Reason questions share one common A-D choice set printed before Q41.
+ if(assertionText){
+  const firstAssertionQuestion=assertionText.search(/प्रश्न\s*4[1-9]\s*[.)]|प्रश्न\s*50\s*[.)]/i);
+  if(firstAssertionQuestion>=0){
+   const choiceSource=assertionText.slice(0,firstAssertionQuestion);
+   const sharedMatches=[];let sm;marker.lastIndex=0;
+   while((sm=marker.exec(choiceSource))!==null){
+    const raw=(sm[1]||sm[2]||sm[3]||sm[4]||'');
+    const idx=labelMap[raw.toUpperCase()];
+    if(idx!==undefined)sharedMatches.push({index:idx,start:sm.index+Math.max(0,sm[0].search(/[A-Dकखगघअबसद1-4]/i)),end:marker.lastIndex});
+   }
+   let sharedOptions=null;
+   for(let j=0;j<=sharedMatches.length-4;j++){
+    const seq=sharedMatches.slice(j,j+4);
+    if(seq.map(x=>x.index).join(',')==='0,1,2,3'){
+     sharedOptions=['','','',''];
+     for(let k=0;k<4;k++)sharedOptions[k]=choiceSource.slice(seq[k].end,seq[k+1]?.start??choiceSource.length).replace(/^[\s:;,.|]+|[\s;；,|]+$/g,'').trim();
+     break;
+    }
+   }
+   const assertionQuestions=assertionText.slice(firstAssertionQuestion);
+   const qre=/प्रश्न\s*(4[1-9]|50)\s*[.)]\s*/g, qhits=[];let qh;
+   while((qh=qre.exec(assertionQuestions))!==null)qhits.push({number:Number(qh[1]),start:qh.index,end:qre.lastIndex});
+   if(sharedOptions&&sharedOptions.every(Boolean)){
+    for(let j=0;j<qhits.length;j++){
+     const h=qhits[j],next=qhits[j+1];
+     const prompt=assertionQuestions.slice(h.end,next?.start??assertionQuestions.length).replace(/^[\s:;,.|]+|[\s;；,|]+$/g,'').trim();
+     if(!prompt)continue;
+     const hasKey=Object.prototype.hasOwnProperty.call(answerMap,h.number);
+     parsed.push({prompt,options:sharedOptions,correct_index:hasKey?answerMap[h.number]:0,source_number:h.number,answer_found:hasKey,explanation:explanationMap[h.number]||''});
+    }
+   }
+  }
+ }
+ parsed.sort((a,b)=>a.source_number-b.source_number);
  return {questions:parsed,answerMap,answerSectionFound:answerHeading>=0,explanationCount:parsed.filter(q=>q.explanation).length};
 }
 
