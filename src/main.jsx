@@ -200,15 +200,15 @@ async function requestTranslation(value,target){
 }
 async function translateToEnglish(value){
  const textValue=String(value??'').trim();if(!textValue)return textValue;
- if(!/[\\u0900-\\u097F]/.test(textValue))return textValue;
+ if(!/[\u0900-\u097F]/.test(textValue))return textValue;
  const translated=await requestTranslation(textValue,'en');
- if(/[\\u0900-\\u097F]/.test(translated))throw new Error('English translation was incomplete. Please try again.');
+ if(/[\u0900-\u097F]/.test(translated))throw new Error('English translation was incomplete. Please try again.');
  return translated;
 }
 async function translateToHindi(value){
  const textValue=String(value??'').trim();if(!textValue)return textValue;
  if(!/[A-Za-z]/.test(textValue))return textValue;
- const devanagari=(textValue.match(/[\\u0900-\\u097F]/g)||[]).length;
+ const devanagari=(textValue.match(/[\u0900-\u097F]/g)||[]).length;
  const latin=(textValue.match(/[A-Za-z]/g)||[]).length;
  if(devanagari>latin)return textValue;
  return await requestTranslation(textValue,'hi');
@@ -223,7 +223,7 @@ async function translateQuestionSet(items,translator){
   const indexes=[];
   for(let fieldIndex=0;fieldIndex<fields.length;fieldIndex++){
    const value=String(fields[fieldIndex]??'').trim();
-   if(!value||!(translator===translateToEnglish?/[\\u0900-\\u097F]/.test(value):/[A-Za-z]/.test(value))){
+   if(!value||!(translator===translateToEnglish?/[\u0900-\u097F]/.test(value):/[A-Za-z]/.test(value))){
     indexes.push(Promise.resolve(value));continue;
    }
    if(!cache.has(value)){
