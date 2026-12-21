@@ -214,46 +214,40 @@ async function translateToHindi(value){
  return await requestTranslation(textValue,'hi');
 }
 async function translateQuestionSet(items,translator){
- const tasks=[];
- const cache=new Map();
- const translated=[];
- for(let questionIndex=0;questionIndex<items.length;questionIndex++){
-  const item=items[questionIndex];
+ const target=translator===translateToEnglish?'en':'hi';
+ const jobs=(items||[]).map(item=>{
   const fields=[item.prompt,...(item.options||[]),item.explanation||''];
+  const values=fields.map(value=>String(value??'').trim());
   const indexes=[];
-  for(let fieldIndex=0;fieldIndex<fields.length;fieldIndex++){
-   const value=String(fields[fieldIndex]??'').trim();
-   if(!value||!(translator===translateToEnglish?/[\u0900-\u097F]/.test(value):/[A-Za-z]/.test(value))){
-    indexes.push(Promise.resolve(value));continue;
-   }
-   if(!cache.has(value)){
-    const task={value,promise:null};
-    cache.set(value,task);
-    tasks.push(task);
-   }
-   indexes.push(cache.get(value));
+  for(let i=0;i<values.length;i++){
+   const value=values[i];
+   const devanagari=(value.match(/[\u0900-\u097F]/g)||[]).length;
+   const latin=(value.match(/[A-Za-z]/g)||[]).length;
+   const shouldTranslate=target==='en'?devanagari>0:(latin>0&&latin>=devanagari);
+   if(value&&shouldTranslate)indexes.push(i);
   }
-  translated.push({item,indexes});
- }
+  return {item,values,indexes};
+ });
  let next=0;
  async function worker(){
-  while(next<tasks.length){
-   const task=tasks[next++];
-   task.promise=translator(task.value);
-   try{task.result=await task.promise}catch(error){task.error=error}
+  while(next<jobs.length){
+   const job=jobs[next++];
+   if(!job.indexes.length)continue;
+   const parts=job.indexes.map(i=>job.values[i]);
+   const combined=parts.map((part,i)=>(i?'\nSBPSEGMENT'+i+'TOKEN\n':'')+part).join('');
+   const translated=await requestTranslation(combined,target);
+   const markerCount=(translated.match(/SBPSEGMENT\d+TOKEN/g)||[]).length;
+   const extracted=translated.split(/SBPSEGMENT\d+TOKEN/).map(value=>value.trim()).filter(Boolean);
+   if(markerCount!==Math.max(0,parts.length-1)||extracted.length!==parts.length){
+    const individual=await Promise.all(job.indexes.map(i=>translator(job.values[i])));
+    job.indexes.forEach((fieldIndex,j)=>{job.values[fieldIndex]=individual[j]});
+   }else{
+    job.indexes.forEach((fieldIndex,j)=>{job.values[fieldIndex]=extracted[j]});
+   }
   }
  }
- await Promise.all(Array.from({length:Math.min(4,tasks.length)},()=>worker()));
- return translated.map(({item,indexes})=>{
-  const values=indexes.map(entry=>{
-   if(entry&&typeof entry==='object'&&'value'in entry){
-    if(entry.error)throw entry.error;
-    return entry.result;
-   }
-   return entry;
-  });
-  return {...item,prompt:values[0],options:values.slice(1,1+(item.options||[]).length),explanation:values[values.length-1]};
- });
+ await Promise.all(Array.from({length:Math.min(4,jobs.length)},()=>worker()));
+ return jobs.map(({item,values})=>({...item,prompt:values[0],options:values.slice(1,1+(item.options||[]).length),explanation:values[values.length-1]}));
 }
 async function translateQuestionsToHindi(items){return translateQuestionSet(items,translateToHindi)}
 async function translateQuestionsToEnglish(items){return translateQuestionSet(items,translateToEnglish)}
