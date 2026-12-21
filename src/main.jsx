@@ -179,54 +179,84 @@ async function requestTranslation(value,target){
  const sessionResult=await db.auth.getSession();
  const token=sessionResult?.data?.session?.access_token;
  if(!token)throw new Error('Please sign in again to use translation.');
- const controller=new AbortController();
- const timeoutId=window.setTimeout(()=>controller.abort(),20000);
- try{
-  const response=await fetch('/api/translate',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({text:textValue,target}),signal:controller.signal});
-  const data=await response.json().catch(()=>({}));
-  if(!response.ok)throw new Error(data.error||'Translation service is temporarily unavailable.');
-  if(!data.translated)throw new Error('No translation was returned.');
-  return data.translated;
- }catch(error){
-  if(error?.name==='AbortError')throw new Error('Translation took too long. Please try again.');
-  throw error;
- }finally{window.clearTimeout(timeoutId)}
+ let lastError=null;
+ for(let attempt=0;attempt<3;attempt++){
+  const controller=new AbortController();
+  const timeoutId=window.setTimeout(()=>controller.abort(),25000);
+  try{
+   const response=await fetch('/api/translate',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({text:textValue,target}),signal:controller.signal});
+   const data=await response.json().catch(()=>({}));
+   if(response.ok&&data.translated)return data.translated;
+   const error=new Error(data.error||(response.status===429?'Translation service is busy.':'Translation service is temporarily unavailable.'));
+   if(response.status===401||response.status===400)throw error;
+   lastError=error;
+  }catch(error){
+   if(error?.message==='Please sign in again to use translation.'||error?.message==='Your session expired. Please sign in again.'||error?.message==='Invalid translation request.')throw error;
+   lastError=error?.name==='AbortError'?new Error('Translation took too long. Please try again.'):error;
+  }finally{window.clearTimeout(timeoutId)}
+  if(attempt<2)await new Promise(resolve=>window.setTimeout(resolve,500*(attempt+1)));
+ }
+ throw lastError||new Error('Translation failed. Please try again.');
 }
 async function translateToEnglish(value){
  const textValue=String(value??'').trim();if(!textValue)return textValue;
- if(!/[\u0900-\u097F]/.test(textValue))return textValue;
+ if(!/[\\u0900-\\u097F]/.test(textValue))return textValue;
  const translated=await requestTranslation(textValue,'en');
- if(/[\u0900-\u097F]/.test(translated))throw new Error('English translation was incomplete. Please try again.');
+ if(/[\\u0900-\\u097F]/.test(translated))throw new Error('English translation was incomplete. Please try again.');
  return translated;
 }
 async function translateToHindi(value){
  const textValue=String(value??'').trim();if(!textValue)return textValue;
- // Skip only text that has no Latin-script words. Mixed English/Hindi text
- // still needs translation, while formulas and numbers are preserved by the service.
  if(!/[A-Za-z]/.test(textValue))return textValue;
- const translated=await requestTranslation(textValue,'hi');
- // Hindi translations can legitimately retain scientific terms, formulas,
- // abbreviations and proper nouns in English; do not reject those responses.
- return translated;
+ const devanagari=(textValue.match(/[\\u0900-\\u097F]/g)||[]).length;
+ const latin=(textValue.match(/[A-Za-z]/g)||[]).length;
+ if(devanagari>latin)return textValue;
+ return await requestTranslation(textValue,'hi');
 }
-async function translateQuestionsToHindi(items){
+async function translateQuestionSet(items,translator){
+ const tasks=[];
+ const cache=new Map();
  const translated=[];
- for(const item of items){
+ for(let questionIndex=0;questionIndex<items.length;questionIndex++){
+  const item=items[questionIndex];
   const fields=[item.prompt,...(item.options||[]),item.explanation||''];
-  const values=await Promise.all(fields.map(translateToHindi));
-  translated.push({...item,prompt:values[0],options:values.slice(1,1+(item.options||[]).length),explanation:values[values.length-1]});
+  const indexes=[];
+  for(let fieldIndex=0;fieldIndex<fields.length;fieldIndex++){
+   const value=String(fields[fieldIndex]??'').trim();
+   if(!value||!(translator===translateToEnglish?/[\\u0900-\\u097F]/.test(value):/[A-Za-z]/.test(value))){
+    indexes.push(Promise.resolve(value));continue;
+   }
+   if(!cache.has(value)){
+    const task={value,promise:null};
+    cache.set(value,task);
+    tasks.push(task);
+   }
+   indexes.push(cache.get(value));
+  }
+  translated.push({item,indexes});
  }
- return translated;
-}
-async function translateQuestionsToEnglish(items){
- const translated=[];
- for(const item of items){
-  const fields=[item.prompt,...(item.options||[]),item.explanation||''];
-  const values=await Promise.all(fields.map(translateToEnglish));
-  translated.push({...item,prompt:values[0],options:values.slice(1,1+(item.options||[]).length),explanation:values[values.length-1]});
+ let next=0;
+ async function worker(){
+  while(next<tasks.length){
+   const task=tasks[next++];
+   task.promise=translator(task.value);
+   try{task.result=await task.promise}catch(error){task.error=error}
+  }
  }
- return translated;
+ await Promise.all(Array.from({length:Math.min(4,tasks.length)},()=>worker()));
+ return translated.map(({item,indexes})=>{
+  const values=indexes.map(entry=>{
+   if(entry&&typeof entry==='object'&&'value'in entry){
+    if(entry.error)throw entry.error;
+    return entry.result;
+   }
+   return entry;
+  });
+  return {...item,prompt:values[0],options:values.slice(1,1+(item.options||[]).length),explanation:values[values.length-1]};
+ });
 }
+async function translateQuestionsToHindi(items){return translateQuestionSet(items,translateToHindi)}
+async function translateQuestionsToEnglish(items){return translateQuestionSet(items,translateToEnglish)}
 function normalizeQuestionText(value){
  return String(value||'').toLowerCase().normalize('NFKC').replace(/[^\\p{L}\\p{N}]+/gu,' ').trim().replace(/\\s+/g,' ');
 }
