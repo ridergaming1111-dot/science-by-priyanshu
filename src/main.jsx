@@ -221,7 +221,7 @@ async function translateQuestionSet(items,translator){
   const indexes=[];
   for(let i=0;i<values.length;i++){
    const value=values[i];
-   const devanagari=(value.match(/[\\u0900-\\u097F]/g)||[]).length;
+   const devanagari=(value.match(/[\u0900-\u097F]/g)||[]).length;
    const latin=(value.match(/[A-Za-z]/g)||[]).length;
    const shouldTranslate=target==='en'?devanagari>0:(latin>0&&latin>=devanagari);
    if(value&&shouldTranslate)indexes.push(i);
@@ -264,7 +264,7 @@ async function translateQuestionSet(items,translator){
    const combined=segments.map((segment,i)=>(i?'\\nSBPSEGMENT'+String(i).padStart(4,'0')+'TOKEN\\n':'')+segment.text).join('');
    try{
     const translated=await requestTranslation(combined,target);
-    const markerPattern=/SBPSEGMENT\\d{4}TOKEN/g;
+    const markerPattern=/SBPSEGMENT\d{4}TOKEN/g;
     const markerCount=(translated.match(markerPattern)||[]).length;
     const extracted=translated.split(markerPattern).map(value=>value.trim());
     if(markerCount!==Math.max(0,segments.length-1)||extracted.length!==segments.length||extracted.some(value=>!value)){
