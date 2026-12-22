@@ -221,32 +221,64 @@ async function translateQuestionSet(items,translator){
   const indexes=[];
   for(let i=0;i<values.length;i++){
    const value=values[i];
-   const devanagari=(value.match(/[\u0900-\u097F]/g)||[]).length;
+   const devanagari=(value.match(/[\\u0900-\\u097F]/g)||[]).length;
    const latin=(value.match(/[A-Za-z]/g)||[]).length;
    const shouldTranslate=target==='en'?devanagari>0:(latin>0&&latin>=devanagari);
    if(value&&shouldTranslate)indexes.push(i);
   }
   return {item,values,indexes};
  });
+ // Pack multiple questions into each request to avoid dozens of network round-trips.
+ const batches=[];
+ let batch=[],batchChars=0;
+ for(const job of jobs){
+  const size=job.indexes.reduce((sum,i)=>sum+job.values[i].length,0);
+  if(job.indexes.length&&(batch.length>=5||batchChars+size>3600)){
+   batches.push(batch);batch=[];batchChars=0;
+  }
+  if(job.indexes.length){batch.push(job);batchChars+=size;}
+ }
+ if(batch.length)batches.push(batch);
  let next=0;
+ async function translateFallback(batchJobs){
+  const tasks=[];
+  for(const job of batchJobs)for(const fieldIndex of job.indexes)tasks.push({job,fieldIndex});
+  let cursor=0;
+  async function fallbackWorker(){
+   while(cursor<tasks.length){
+    const task=tasks[cursor++];
+    task.job.values[task.fieldIndex]=await translator(task.job.values[task.fieldIndex]);
+   }
+  }
+  await Promise.all(Array.from({length:Math.min(4,tasks.length)},()=>fallbackWorker()));
+ }
  async function worker(){
-  while(next<jobs.length){
-   const job=jobs[next++];
-   if(!job.indexes.length)continue;
-   const parts=job.indexes.map(i=>job.values[i]);
-   const combined=parts.map((part,i)=>(i?'\nSBPSEGMENT'+i+'TOKEN\n':'')+part).join('');
-   const translated=await requestTranslation(combined,target);
-   const markerCount=(translated.match(/SBPSEGMENT\d+TOKEN/g)||[]).length;
-   const extracted=translated.split(/SBPSEGMENT\d+TOKEN/).map(value=>value.trim()).filter(Boolean);
-   if(markerCount!==Math.max(0,parts.length-1)||extracted.length!==parts.length){
-    const individual=await Promise.all(job.indexes.map(i=>translator(job.values[i])));
-    job.indexes.forEach((fieldIndex,j)=>{job.values[fieldIndex]=individual[j]});
-   }else{
-    job.indexes.forEach((fieldIndex,j)=>{job.values[fieldIndex]=extracted[j]});
+  while(next<batches.length){
+   const current=batches[next++];
+   const segments=[];
+   current.forEach((job,jobIndex)=>{
+    job.indexes.forEach(fieldIndex=>{
+     segments.push({job,fieldIndex,text:job.values[fieldIndex]});
+    });
+   });
+   const combined=segments.map((segment,i)=>(i?'\\nSBPSEGMENT'+String(i).padStart(4,'0')+'TOKEN\\n':'')+segment.text).join('');
+   try{
+    const translated=await requestTranslation(combined,target);
+    const markerPattern=/SBPSEGMENT\\d{4}TOKEN/g;
+    const markerCount=(translated.match(markerPattern)||[]).length;
+    const extracted=translated.split(markerPattern).map(value=>value.trim());
+    if(markerCount!==Math.max(0,segments.length-1)||extracted.length!==segments.length||extracted.some(value=>!value)){
+     await translateFallback(current);
+    }else{
+     segments.forEach((segment,i)=>{segment.job.values[segment.fieldIndex]=extracted[i]});
+    }
+   }catch(error){
+    // Retry individual fields only when a combined request fails, with bounded concurrency.
+    await translateFallback(current);
    }
   }
  }
- await Promise.all(Array.from({length:Math.min(4,jobs.length)},()=>worker()));
+ await Promise.all(Array.from({length:Math.min(3,batches.length)},()=>worker()));
  return jobs.map(({item,values})=>({...item,prompt:values[0],options:values.slice(1,1+(item.options||[]).length),explanation:values[values.length-1]}));
 }
 async function translateQuestionsToHindi(items){return translateQuestionSet(items,translateToHindi)}
